@@ -13,7 +13,7 @@
 #    script.mdm_mode_perdu, script.mdm_mode_reduit (base64 du profil mode réduit dans la
 #    variable profil_b64), script.temps_ecran_session / _basculer / _ajouter, automations
 #    mdm_evenements (webhook NanoMDM), temps_ecran_decompte, temps_ecran_minuit,
-#    temps_ecran_activation.
+#    temps_ecran_activation, temps_ecran_portail_basculer (webhook du portail), temps_ecran_portail_etat.
 
 rest_command:
   # Commande MDM vers NanoMDM (LXC 123 « mdm ») — voir RtxTools docs/services.md, section MDM local
@@ -28,6 +28,15 @@ rest_command:
     timeout: 15
     payload: >-
       <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Command</key><dict><key>RequestType</key><string>{{ request_type }}</string>{% if message is defined and message %}<key>Message</key><string>{{ message | e }}</string><key>Footnote</key><string>MDM Maison</string>{% endif %}{% if extra is defined and extra %}{{ extra }}{% endif %}</dict><key>CommandUUID</key><string>ha-{{ now().timestamp() | int }}-{{ range(10000, 99999) | random }}</string></dict></plist>
+  # Pousse l'état du temps d'écran vers le portail « Mon temps » (LXC 123, portail.py, icône sur l'iPad)
+  portail_etat:
+    url: "http://192.168.10.34:8082/etat"
+    method: post
+    headers:
+      X-Cle: !secret portail_cle_ha
+    content_type: "application/json"
+    timeout: 10
+    payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}"}'
 
 input_boolean:
   mdm_ipad_cyril_verrouille:
