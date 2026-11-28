@@ -71,7 +71,9 @@ Mêmes boutons que les autres appareils, dans la sous-vue « Temps d'écran ». 
 
 ## pfSense
 
-- **Règle** (LAN, position 4, avant `Default allow LAN`) : `block` IPv4, source alias `INTERNET_BLOQUE`, destination `!lan`, log activé, toujours active. Description : `Bloquer Internet appareils (alias INTERNET_BLOQUE, piloté par Home Assistant)`.
+- **Règle** (LAN, juste après la règle APNs ci-dessous, avant `Default allow LAN`) : `block` IPv4, source alias `INTERNET_BLOQUE`, destination `!lan`, log activé, toujours active. Description : `Bloquer Internet appareils (alias INTERNET_BLOQUE, piloté par Home Assistant)`.
+- **Règle APNs MDM** (ajoutée le 2026-11-28, juste **avant** la règle de blocage) : `pass` IPv4 TCP, source alias `ENFANTS_MDM`, destination `17.0.0.0/8` port 5223. Description : `APNs pour le MDM, même quand Internet est coupé`. Un appareil coupé reste joignable par le MDM local (voir [[services]], section MDM local). Le serveur MDM lui-même est sur le LAN, donc jamais bloqué.
+- **Alias** `ENFANTS_MDM` (host) : appareils inscrits au MDM local, pour l'instant l'iPad de Cyril (`192.168.10.96`). Géré à la main, pas par HA.
 - **Alias** `INTERNET_BLOQUE` (host) : contient les IP actuellement coupées, géré uniquement par HA. Ne pas l'éditer à la main, sauf en cas de dépannage ; HA le relit toutes les 60 s.
 - Pas d'IPv6 global sur le LAN : le blocage IPv4 suffit. Les iPhones ont des adresses IPv6 ULA (`fdf9:…`), non routables vers Internet. À revoir si l'IPv6 est activé un jour.
 - **Compte API** `ha-appletv`, avec 9 privilèges seulement : `firewall-rules-get`, `firewall-rule-get`, `firewall-rule-patch`, `firewall-apply-post`, `firewall-states-get`, `firewall-states-delete`, `firewall-aliases-get`, `firewall-alias-get`, `firewall-alias-patch`. Le nom date de la première version, Apple TV seule.

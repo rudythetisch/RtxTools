@@ -1,0 +1,28 @@
+# Serveur MDM local (NanoMDM + SCEP) pour le LXC 123 « mdm » (Debian 12, 192.168.10.34, nesting=1, keyctl=1), derrière NPM (mdm.tixhon.be)
+# Démarrage : cp .env.example .env && nano .env && ./init.sh && docker compose up -d
+services:
+  scep:
+    build: ./scep
+    container_name: mdm-scep
+    restart: unless-stopped
+    # -crtvalid 3650 : certificat d'identité des appareils valable 10 ans
+    # (NanoMDM ne renouvelle pas ce certificat tout seul ; 365 jours par défaut sinon)
+    command: ["-depot", "/depot", "-port", "8080", "-challenge", "${SCEP_CHALLENGE}", "-allowrenew", "0", "-crtvalid", "3650"]
+    volumes:
+      - ./data/scep-depot:/depot
+    ports:
+      - "8080:8080"   # /scep, publié en HTTPS par NPM (custom location)
+
+  nanomdm:
+    image: ghcr.io/micromdm/nanomdm:latest   # épingler une version une fois que tout marche
+    container_name: mdm-nanomdm
+    restart: unless-stopped
+    depends_on: [scep]
+    # Identité des appareils vérifiée via l'en-tête Mdm-Signature (SignMessage=true dans
+    # le profil d'inscription) : pas besoin de TLS mutuel derrière NPM / Cloudflare.
+    command: ["-ca", "/depot/ca.pem", "-api", "${NANOMDM_API_KEY}", "-storage", "filekv", "-storage-dsn", "/app/dbkv", "-debug"]
+    volumes:
+      - ./data/scep-depot/ca.pem:/depot/ca.pem:ro
+      - ./data/nanomdm-dbkv:/app/dbkv
+    ports:
+      - "9000:9000"   # /mdm publié par NPM ; /v1/ (API) bloqué par NPM, LAN uniquement

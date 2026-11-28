@@ -31,6 +31,7 @@ Détails et identifiants dans la mémoire Claude (`nas-access.md`, `vaultwarden-
 | Pocket ID | LXC 104 | 192.168.10.188 | https://id.tixhon.be | Pocket ID v2.11.0 (binaire + systemd) |
 | FMF Compta | LXC 120 | 192.168.10.24:8734 | https://fmfcompta.tixhon.be | Next.js (systemd), données Supabase |
 | Grimmory | LXC 122 | 192.168.10.29:6060 | http://192.168.10.29:6060 (LAN seulement) | Grimmory v3.5.0 + MariaDB (Docker) |
+| MDM local | LXC 123 | 192.168.10.34:9000 (+ SCEP :8080) | https://mdm.tixhon.be (LAN seulement) | NanoMDM + SCEP MicroMDM (Docker) |
 
 ---
 
@@ -475,3 +476,25 @@ Mis en place le 2026-11-14. Bibliothèque auto-hébergée (lecteur web, OPDS, sy
 **Montages ajoutés (2026-11-14)** : `AUDIO BOOKS` → `/audiobooks` (`mp1`) et `BDZ` → `/bdz` (`mp2`), mêmes options (`ro=1,backup=0`), passés au conteneur dans `docker-compose.yml`. Bibliothèques à créer dans l'UI sur `/books`, `/audiobooks`, `/bdz`. Komga conservé en parallèle pour les BD.
 
 **Pistes non faites** : accès externe via NPM + Pocket ID (OIDC supporté).
+
+## MDM local (NanoMDM) — LXC 123
+
+Mis en place le 2026-11-28 (partie serveur et réseau). But : pouvoir verrouiller les appareils iOS des enfants (pilote sur l'iPad 5 de Cyril) depuis un MDM auto-hébergé, en complément de la coupure Internet par pfSense ([[network/internet-appareils]]). L'inscription de l'iPad et le certificat push Apple (APNs) ne sont **pas encore faits**.
+
+| Élément | Valeur |
+|---------|--------|
+| LXC | 123 `mdm`, Debian 12, 1 cœur / 1 Go / swap 512 Mo, disque 8 Go (local-lvm), non privilégié, `nesting=1,keyctl=1`, `onboot`, `vmbr1` |
+| IP | 192.168.10.34/24 statique (hors plage DHCP .200–.250), passerelle .1, DNS AdGuard .12. SSH root par clé du Mac mini |
+| Stack | Docker (get.docker.com) dans `/opt/mdm-pilote` : `mdm-scep` (scepserver MicroMDM compilé depuis les sources, port 8080, certificats appareils valables 10 ans) + `mdm-nanomdm` (`ghcr.io/micromdm/nanomdm:latest`, port 9000, stockage `filekv`) |
+| CA | CA SCEP « MDM Maison CA » (20 ans) créée par `init.sh` dans `data/scep-depot/` |
+| Secrets | `/opt/mdm-pilote/.env` (chmod 600) : `SCEP_CHALLENGE`, `NANOMDM_API_KEY`. Jamais dans git. `PUSH_TOPIC` vide tant que le certificat push n'est pas chargé |
+| NPM | proxy host 47 `mdm.tixhon.be` → `http://192.168.10.34:9000`, custom location `/scep` → `:8080`, cert wildcard, `ssl_forced=false`, http2, block exploits, advanced `location /v1/ { return 403; }` (l'API NanoMDM n'est joignable qu'en LAN direct sur `192.168.10.34:9000`) |
+| DNS | couvert par la réécriture AdGuard `*.tixhon.be` → 192.168.10.11. **Aucun** enregistrement Cloudflare ni route tunnel : pas exposé à Internet |
+| pfSense | alias `ENFANTS_MDM` (192.168.10.96) + règle LAN pass TCP `ENFANTS_MDM` → `17.0.0.0/8:5223` placée juste avant `Bloquer Internet appareils` : un appareil coupé garde APNs, donc reçoit encore les commandes MDM |
+| Sauvegarde | job vzdump quotidien 03:00 (`all 1`, `syno-backup`) + offsite hebdo pCloud. Le dossier `data/` (CA + base) est indispensable : sans lui, il faut réinscrire les appareils |
+
+Un appareil coupé par Home Assistant joint toujours `mdm.tixhon.be` : c'est une IP du LAN (NPM), et la règle de blocage ne vise que `!lan`.
+
+Copie du kit (sans secrets) dans le dépôt : `scripts/mdm-pilote/`. Commandes utiles (dans le LXC) : `cd /opt/mdm-pilote && docker compose ps`, `docker compose logs -f nanomdm`. Contrôles faits le 2026-11-28 : `GetCACaps` répond en local et via `https://mdm.tixhon.be/scep`, `/v1/*` renvoie 403 via NPM, l'API répond avec la clé en LAN (401 sans).
+
+**Reste à faire** : certificat push Apple (CSR signé via mdmcert.download ou équivalent, puis portail Apple Push Certificates, upload sur `/v1/pushcert`, renseigner `PUSH_TOPIC`), profil d'inscription (SCEP + `SignMessage=true`), inscription de l'iPad, épingler la version de l'image NanoMDM, intégration Home Assistant. Ajouter les autres appareils dans l'alias `ENFANTS_MDM` au fur et à mesure.

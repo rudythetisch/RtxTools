@@ -25,6 +25,7 @@ Gestion du nœud Proxmox (`192.168.10.2`) via Claude Code + MCP.
 | 116 | LXC | homefinance-db | 192.168.10.13 | PostgreSQL 15, base `homefinance` |
 | 117 | LXC | scanopy | 192.168.10.18 | Scanopy (cartographie réseau) |
 | 122 | LXC | grimmory | 192.168.10.29 | Grimmory (bibliothèque EPUB/PDF/BD, Docker, livres en NFS ro) |
+| 123 | LXC | mdm | 192.168.10.34 | MDM local NanoMDM + SCEP (Docker, `/opt/mdm-pilote`), voir services.md |
 
 ## MCP Proxmox
 
