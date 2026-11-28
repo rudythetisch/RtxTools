@@ -39,6 +39,8 @@ AUTORISEES_REDUIT = {
     "Musique": "com.apple.Music", "Météo": "com.apple.weather", "Localiser": "com.apple.findmy",
     "Téléphone": "com.apple.mobilephone", "Home Assistant": "io.robbie.HomeAssistant",
     "Web Clips (icône Mon temps)": "com.apple.webapp",
+    # Safari autorisé mais limité au portail par le filtre web ci-dessous (sinon l icône Mon temps est masquée)
+    "Safari (portail seulement)": "com.apple.mobilesafari",
 }
 r2 = {
     "PayloadType": "com.apple.applicationaccess", "PayloadVersion": 1,
@@ -46,12 +48,19 @@ r2 = {
     "PayloadDisplayName": "Mode réduit",
     "whitelistedAppBundleIDs": sorted(AUTORISEES_REDUIT.values()),
 }
+filtre = {  # en mode réduit, Safari / les icônes web n ouvrent que le portail « Mon temps »
+    "PayloadType": "com.apple.webcontent-filter", "PayloadVersion": 1,
+    "PayloadIdentifier": "be.tixhon.mdm.restrictions.reduit.webfilter", "PayloadUUID": str(uuid.uuid4()).upper(),
+    "PayloadDisplayName": "Mode réduit : sites autorisés",
+    "FilterType": "BuiltIn", "AutoFilterEnabled": False,
+    "WhitelistedBookmarks": [{"URL": "http://192.168.10.34:8082/", "Title": "Mon temps"}],
+}
 p2 = {
     "PayloadType": "Configuration", "PayloadVersion": 1,
     "PayloadIdentifier": "be.tixhon.mdm.restrictions.reduit", "PayloadUUID": str(uuid.uuid4()).upper(),
     "PayloadDisplayName": "MDM Maison – mode réduit", "PayloadOrganization": "Maison Tixhon",
     "PayloadDescription": "Hors session de temps d'écran : seules quelques apps essentielles restent disponibles.",
-    "PayloadScope": "System", "PayloadContent": [r2],
+    "PayloadScope": "System", "PayloadContent": [r2, filtre],
 }
 out2 = here / "profiles" / "restrictions-reduit.mobileconfig"
 out2.write_bytes(plistlib.dumps(p2)); print("OK", out2, len(AUTORISEES_REDUIT), "apps autorisées")
