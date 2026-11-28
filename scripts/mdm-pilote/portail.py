@@ -2,7 +2,7 @@
 """Portail « Mon temps » : petite page LAN ouverte par l'icône (Web Clip) posée par le MDM sur l'appareil.
 - GET  /<appareil>?k=<PORTAIL_URL_TOKEN>            page : temps restant + bouton Commencer/Arrêter
 - POST /<appareil>/basculer?k=<PORTAIL_URL_TOKEN>    appelle le webhook HA (HA_WEBHOOK_BASCULER), puis revient à la page
-- POST /<appareil>/demander?k=<PORTAIL_URL_TOKEN>    formulaire minutes=15|30|60 : demande de temps → webhook HA (HA_WEBHOOK_DEMANDE)
+- POST /<appareil>/demander?k=<PORTAIL_URL_TOKEN>    demande de temps (sans durée : le parent choisit) → webhook HA (HA_WEBHOOK_DEMANDE)
 - POST /etat  (en-tête X-Cle: <PORTAIL_CLE_HA>)      HA pousse {appareil, restant, session, actif} à chaque changement
 - POST /reponse (en-tête X-Cle)                      HA pousse la réponse du parent {appareil, statut: accordee|refusee, minutes}
 Aucun jeton HA ici : HA pousse l'état, la page déclenche un webhook local."""
@@ -15,7 +15,6 @@ APPAREILS = {"ipad_cyril": "Cyril"}
 ETAT_F = here / "data" / "portail-etat.json"
 etat = json.loads(ETAT_F.read_text()) if ETAT_F.exists() else {}
 # Demandes de temps : une seule en attente à la fois, 3 par jour, 15 min de pause après un refus
-MINUTES_DEMANDE = (15, 30, 60)
 DEMANDES_MAX_JOUR, PAUSE_APRES_REFUS, EXPIRATION, AFFICHAGE_REPONSE = 3, 15 * 60, 30 * 60, 30 * 60
 DEMANDES_F = here / "data" / "portail-demandes.json"
 demandes = json.loads(DEMANDES_F.read_text()) if DEMANDES_F.exists() else {}
@@ -41,7 +40,7 @@ def bloc_demande(app, actif):
     rep_recente = now - d.get("ts_reponse", 0) < AFFICHAGE_REPONSE
     st, m = d.get("statut"), d.get("minutes", 0)
     if st == "attente":
-        return f'<p class="d">⏳ Demande de {m} min envoyée. On attend la réponse…</p>'
+        return '<p class="d">⏳ Demande envoyée. On attend la réponse…</p>'
     msg = ""
     if st == "accordee" and rep_recente:
         msg = f'<p class="d ok">✅ Demande acceptée : +{m} min !</p>'
@@ -53,9 +52,8 @@ def bloc_demande(app, actif):
         msg = '<p class="d">Pas de réponse pour l\'instant. Tu peux redemander.</p>'
     if d.get("nb", 0) >= DEMANDES_MAX_JOUR:
         return msg + '<p class="d">Plus de demande possible aujourd\'hui.</p>'
-    boutons = "".join(f'<button class="p" name="minutes" value="{n}">+{n} min</button>' for n in MINUTES_DEMANDE)
-    return (msg + f'<p class="d">Besoin de plus de temps ? Demande :</p>'
-            f'<form class="r" method="post" action="/{app}/demander?k={TOKEN}">{boutons}</form>')
+    return (msg + f'<form class="r" method="post" action="/{app}/demander?k={TOKEN}">'
+            '<button class="p">🙋 Demander du temps</button></form>')
 
 PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -68,7 +66,7 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;text-ali
 button{{font-size:34px;font-weight:700;border:0;border-radius:28px;padding:28px 0;width:100%;color:#fff;background:{bouton}}}
 button:disabled{{background:#b9b2c7}} .m{{margin-top:22px;font-size:15px;color:#8a80a0}}
 .d{{font-size:18px;margin:26px 0 10px;color:#5b4f73}} .ok{{color:#2e7d32}} .ko{{color:#c62828}}
-.r{{display:flex;gap:10px}} .p{{font-size:22px;padding:16px 0;border-radius:18px;background:#7b3fe4}}</style></head>
+.r{{margin-top:26px}} .p{{font-size:24px;padding:18px 0;border-radius:20px;background:#7b3fe4}}</style></head>
 <body><div class="c"><h1>Bonjour {nom} !</h1><div class="t">{restant}</div><p class="s">{texte}</p>
 <form method="post" action="/{app}/basculer?k={k}"><button {dis}>{libelle}</button></form>
 {demande}<div class="m">{maj}</div></div></body></html>"""
@@ -134,17 +132,15 @@ class H(http.server.BaseHTTPRequestHandler):
             return self._send(303, b"", loc=f"/{parts[0]}?k={TOKEN}")
         if len(parts) == 2 and parts[0] in APPAREILS and parts[1] == "demander" and self._ok_token(q) and WEBHOOK_DEMANDE:
             app = parts[0]
-            try: minutes = int(urllib.parse.parse_qs(data.decode()).get("minutes", ["0"])[0])
-            except ValueError: minutes = 0
             d, now = demande(app), time.time()
             libre = (d.get("statut") != "attente" and d.get("nb", 0) < DEMANDES_MAX_JOUR
                      and not (d.get("statut") == "refusee" and now - d.get("ts_reponse", 0) < PAUSE_APRES_REFUS))
-            if minutes in MINUTES_DEMANDE and libre and etat.get(app, {}).get("actif") == "on":
-                req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app, "minutes": minutes}).encode(),
+            if libre and etat.get(app, {}).get("actif") == "on":
+                req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app}).encode(),
                                              method="POST", headers={"Content-Type": "application/json"})
                 try:
                     urllib.request.urlopen(req, timeout=10).read()
-                    d.update(statut="attente", minutes=minutes, ts=now, nb=d.get("nb", 0) + 1)
+                    d.update(statut="attente", minutes=0, ts=now, nb=d.get("nb", 0) + 1)
                     sauver_demandes()
                 except Exception as ex: print("webhook HA (demande) en échec:", ex, flush=True)
             return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
