@@ -37,10 +37,18 @@ variables:
   appareil: "{{ trigger.json.appareil | default('') }}"
   prenom: "{{ appareils[appareil].prenom if appareil in appareils else appareil }}"
   restant: "{{ states(appareils[appareil].sensor) | int(0) if appareil in appareils else 0 }}"
+  annuler: "{{ trigger.json.annuler | default(false) | bool(false) }}"
 conditions:
   - condition: template
-    value_template: "{{ appareil in appareils and is_state('input_boolean.temps_ecran_actif', 'on') }}"
+    value_template: "{{ appareil in appareils and (annuler or is_state('input_boolean.temps_ecran_actif', 'on')) }}"
 actions:
+  # Annulation depuis l'iPad (portail : {"appareil", "annuler": true}) : on rejoue l'action ANNULE sur la demande
+  # en attente (l'autre exécution de cette automation la reçoit et retire la notification), puis on s'arrête.
+  - if: "{{ annuler }}"
+    then:
+      - action: script.temps_ecran_repondre_demande
+        data: {appareil: "{{ appareil }}", choix: ANNULE}
+      - stop: "Demande annulée par l'enfant"
   # context n'existe pas dans les variables de l'automation (UndefinedError), seulement dans les actions
   - variables:
       ref: "{{ context.id }}"
@@ -89,6 +97,9 @@ actions:
       - trigger: event
         event_type: mobile_app_notification_action
         event_data: {action: "NON_{{ ref }}"}
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data: {action: "ANNULE_{{ ref }}"}
     timeout: "00:30:00"
     continue_on_timeout: true
   - if: "{{ is_state('input_text.temps_ecran_' ~ appareil ~ '_demande', ref) }}"
@@ -122,7 +133,7 @@ actions:
             data:
               message: "Durée non comprise (« {{ texte }} ») : rien n'a été ajouté pour {{ prenom }}. Utilise +15/+30/+60 dans HA."
     default:
-      # Pas de réponse : on retire CETTE notification (tag unique par demande, sans toucher à une plus récente)
+      # Pas de réponse ou annulée par l'enfant : on retire CETTE notification (tag unique par demande, sans toucher à une plus récente)
       - action: "{{ notify_parent }}"
         data:
           message: clear_notification
@@ -134,7 +145,7 @@ actions:
 #   mode: single
 #   fields:
 #     appareil: {example: ipad_cyril}
-#     choix: {example: M30}   # M15, M30, M60, AUTRE, NON
+#     choix: {example: M30}   # M15, M30, M60, AUTRE, NON, ANNULE (annulation par l'enfant)
 #   sequence:
 #     - variables:
 #         ref: "{{ states('input_text.temps_ecran_' ~ appareil ~ '_demande') }}"
