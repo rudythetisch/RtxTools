@@ -497,4 +497,6 @@ Un appareil coupé par Home Assistant joint toujours `mdm.tixhon.be` : c'est une
 
 Copie du kit (sans secrets) dans le dépôt : `scripts/mdm-pilote/`. Commandes utiles (dans le LXC) : `cd /opt/mdm-pilote && docker compose ps`, `docker compose logs -f nanomdm`. Contrôles faits le 2026-11-28 : `GetCACaps` répond en local et via `https://mdm.tixhon.be/scep`, `/v1/*` renvoie 403 via NPM, l'API répond avec la clé en LAN (401 sans).
 
+**⚠️ TLS sur l'iPad 5** : le wildcard `*.tixhon.be` chaîne en ECDSA (ISRG Root X2), rejeté silencieusement par iOS < 16. L'iPad 5 doit être en iOS 16.x (son maximum est 16.7) ; vérifier en ouvrant `https://mdm.tixhon.be/scep?operation=GetCACaps` dans Safari sur l'iPad avant l'inscription.
+
 **Reste à faire** : certificat push Apple (CSR signé via mdmcert.download ou équivalent, puis portail Apple Push Certificates, upload sur `/v1/pushcert`, renseigner `PUSH_TOPIC`), profil d'inscription (SCEP + `SignMessage=true`), inscription de l'iPad, épingler la version de l'image NanoMDM, intégration Home Assistant. Ajouter les autres appareils dans l'alias `ENFANTS_MDM` au fur et à mesure.
