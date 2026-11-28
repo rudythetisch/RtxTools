@@ -38,6 +38,7 @@ AUTORISEES_REDUIT = {
     "Photos": "com.apple.mobileslideshow", "Messages": "com.apple.MobileSMS", "FaceTime": "com.apple.facetime",
     "Musique": "com.apple.Music", "Météo": "com.apple.weather", "Localiser": "com.apple.findmy",
     "Téléphone": "com.apple.mobilephone", "Home Assistant": "io.robbie.HomeAssistant",
+    "Web Clips (icône Mon temps)": "com.apple.webapp",
 }
 r2 = {
     "PayloadType": "com.apple.applicationaccess", "PayloadVersion": 1,
