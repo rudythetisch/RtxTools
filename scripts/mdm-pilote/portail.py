@@ -2,15 +2,58 @@
 """Portail « Mon temps » : petite page LAN ouverte par l'icône (Web Clip) posée par le MDM sur l'appareil.
 - GET  /<appareil>?k=<PORTAIL_URL_TOKEN>            page : temps restant + bouton Commencer/Arrêter
 - POST /<appareil>/basculer?k=<PORTAIL_URL_TOKEN>    appelle le webhook HA (HA_WEBHOOK_BASCULER), puis revient à la page
+- POST /<appareil>/demander?k=<PORTAIL_URL_TOKEN>    demande de temps (sans durée : le parent choisit) → webhook HA (HA_WEBHOOK_DEMANDE)
 - POST /etat  (en-tête X-Cle: <PORTAIL_CLE_HA>)      HA pousse {appareil, restant, session, actif} à chaque changement
+- POST /reponse (en-tête X-Cle)                      HA pousse la réponse du parent {appareil, statut: accordee|refusee, minutes}
 Aucun jeton HA ici : HA pousse l'état, la page déclenche un webhook local."""
 import http.server, json, pathlib, html, urllib.request, urllib.parse, time, hmac
 here = pathlib.Path(__file__).resolve().parent
 env = dict(l.split("=", 1) for l in (here / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
 TOKEN, CLE, WEBHOOK = env["PORTAIL_URL_TOKEN"], env["PORTAIL_CLE_HA"], env["HA_WEBHOOK_BASCULER"]
+WEBHOOK_DEMANDE = env.get("HA_WEBHOOK_DEMANDE", "")  # vide : bouton « Demander » masqué
 APPAREILS = {"ipad_cyril": "Cyril"}
 ETAT_F = here / "data" / "portail-etat.json"
 etat = json.loads(ETAT_F.read_text()) if ETAT_F.exists() else {}
+# Demandes de temps : une seule en attente à la fois, 3 par jour, 15 min de pause après un refus
+DEMANDES_MAX_JOUR, PAUSE_APRES_REFUS, EXPIRATION, AFFICHAGE_REPONSE = 3, 15 * 60, 30 * 60, 30 * 60
+DEMANDES_F = here / "data" / "portail-demandes.json"
+demandes = json.loads(DEMANDES_F.read_text()) if DEMANDES_F.exists() else {}
+
+def _jour(): return time.strftime("%Y-%m-%d")
+
+def demande(app):
+    """État de la demande de l'appareil, compteur du jour remis à zéro si besoin, attente expirée après 30 min."""
+    d = demandes.setdefault(app, {})
+    if d.get("jour") != _jour():
+        d.update(jour=_jour(), nb=0)
+    if d.get("statut") == "attente" and time.time() - d.get("ts", 0) > EXPIRATION:
+        d.update(statut="expiree", ts_reponse=time.time())
+    return d
+
+def sauver_demandes(): DEMANDES_F.write_text(json.dumps(demandes))
+
+def bloc_demande(app, actif):
+    """HTML sous le bouton principal : boutons +15/+30/+60 ou état de la demande."""
+    if not WEBHOOK_DEMANDE or not actif:
+        return ""
+    d, now = demande(app), time.time()
+    rep_recente = now - d.get("ts_reponse", 0) < AFFICHAGE_REPONSE
+    st, m = d.get("statut"), d.get("minutes", 0)
+    if st == "attente":
+        return '<p class="d">⏳ Demande envoyée. On attend la réponse…</p>'
+    msg = ""
+    if st == "accordee" and rep_recente:
+        msg = f'<p class="d ok">✅ Demande acceptée : +{m} min !</p>'
+    elif st == "refusee" and rep_recente:
+        msg = '<p class="d ko">❌ Demande refusée.</p>'
+        if now - d["ts_reponse"] < PAUSE_APRES_REFUS:
+            return msg
+    elif st == "expiree" and rep_recente:
+        msg = '<p class="d">Pas de réponse pour l\'instant. Tu peux redemander.</p>'
+    if d.get("nb", 0) >= DEMANDES_MAX_JOUR:
+        return msg + '<p class="d">Plus de demande possible aujourd\'hui.</p>'
+    return (msg + f'<form class="r" method="post" action="/{app}/demander?k={TOKEN}">'
+            '<button class="p">🙋 Demander du temps</button></form>')
 
 PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -21,10 +64,12 @@ display:flex;min-height:100vh;align-items:center;justify-content:center;text-ali
 .c{{padding:32px;max-width:560px;width:100%}} h1{{font-size:26px;font-weight:600;margin:0 0 8px}}
 .t{{font-size:84px;font-weight:700;margin:12px 0;color:{couleur}}} .s{{font-size:22px;margin:0 0 36px;color:#5b4f73}}
 button{{font-size:34px;font-weight:700;border:0;border-radius:28px;padding:28px 0;width:100%;color:#fff;background:{bouton}}}
-button:disabled{{background:#b9b2c7}} .m{{margin-top:22px;font-size:15px;color:#8a80a0}}</style></head>
+button:disabled{{background:#b9b2c7}} .m{{margin-top:22px;font-size:15px;color:#8a80a0}}
+.d{{font-size:18px;margin:26px 0 10px;color:#5b4f73}} .ok{{color:#2e7d32}} .ko{{color:#c62828}}
+.r{{margin-top:26px}} .p{{font-size:24px;padding:18px 0;border-radius:20px;background:#7b3fe4}}</style></head>
 <body><div class="c"><h1>Bonjour {nom} !</h1><div class="t">{restant}</div><p class="s">{texte}</p>
 <form method="post" action="/{app}/basculer?k={k}"><button {dis}>{libelle}</button></form>
-<div class="m">{maj}</div></div></body></html>"""
+{demande}<div class="m">{maj}</div></div></body></html>"""
 
 def page(app):
     e = etat.get(app, {})
@@ -43,7 +88,7 @@ def page(app):
         texte = "Pas de limite en ce moment."
     maj = time.strftime("Mis à jour à %H:%M", time.localtime(e["ts"])) if e.get("ts") else ""
     return PAGE.format(nom=html.escape(APPAREILS[app]), restant=f"{r // 60} h {r % 60:02d}", texte=texte,
-                       libelle=lib, dis=dis, app=app, k=TOKEN, maj=maj,
+                       libelle=lib, dis=dis, app=app, k=TOKEN, maj=maj, demande=bloc_demande(app, bool(e) and actif),
                        couleur=("#e65100" if r <= 5 else "#7b3fe4") if ses else ("#c62828" if r <= 0 else "#2e7d32"),
                        bouton="#c62828" if ses else "#2e7d32").encode()
 
@@ -68,6 +113,15 @@ class H(http.server.BaseHTTPRequestHandler):
                 etat[app] = {"restant": d.get("restant"), "session": d.get("session"), "actif": d.get("actif"), "ts": time.time()}
                 ETAT_F.write_text(json.dumps(etat))
             return self._send(200, b"ok", "text/plain")
+        if u.path == "/reponse":
+            if not hmac.compare_digest(self.headers.get("X-Cle", ""), CLE): return self._send(403, b"refus")
+            r = json.loads(data or b"{}"); app = r.get("appareil")
+            if app in APPAREILS and r.get("statut") in ("accordee", "refusee"):
+                d = demande(app)
+                d.update(statut=r["statut"], ts_reponse=time.time())
+                if r.get("minutes"): d["minutes"] = int(r["minutes"])
+                sauver_demandes()
+            return self._send(200, b"ok", "text/plain")
         parts = u.path.strip("/").split("/")
         if len(parts) == 2 and parts[0] in APPAREILS and parts[1] == "basculer" and self._ok_token(q):
             req = urllib.request.Request(WEBHOOK, data=json.dumps({"appareil": parts[0]}).encode(), method="POST",
@@ -76,6 +130,20 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception as ex: print("webhook HA en échec:", ex, flush=True)
             time.sleep(2)  # laisse HA traiter et repousser l'état
             return self._send(303, b"", loc=f"/{parts[0]}?k={TOKEN}")
+        if len(parts) == 2 and parts[0] in APPAREILS and parts[1] == "demander" and self._ok_token(q) and WEBHOOK_DEMANDE:
+            app = parts[0]
+            d, now = demande(app), time.time()
+            libre = (d.get("statut") != "attente" and d.get("nb", 0) < DEMANDES_MAX_JOUR
+                     and not (d.get("statut") == "refusee" and now - d.get("ts_reponse", 0) < PAUSE_APRES_REFUS))
+            if libre and etat.get(app, {}).get("actif") == "on":
+                req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app}).encode(),
+                                             method="POST", headers={"Content-Type": "application/json"})
+                try:
+                    urllib.request.urlopen(req, timeout=10).read()
+                    d.update(statut="attente", minutes=0, ts=now, nb=d.get("nb", 0) + 1)
+                    sauver_demandes()
+                except Exception as ex: print("webhook HA (demande) en échec:", ex, flush=True)
+            return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
         self._send(404, b"introuvable")
     def log_message(self, fmt, *a):
         print(self.address_string(), fmt % a, flush=True)
