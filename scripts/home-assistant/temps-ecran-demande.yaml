@@ -1,0 +1,86 @@
+# Demande de temps depuis l'icône « Mon temps » (RtxTools #12) — voir docs/network/mdm-local.md
+#
+# Chemin : l'enfant appuie sur « +15 / +30 / +60 min » dans le portail (portail.py, LXC 123)
+#   → webhook HA (HA_WEBHOOK_DEMANDE du .env du portail) → notification actionnable sur le téléphone de Rudy
+#   → Accepter (temps demandé ou +15) / Refuser → script.temps_ecran_ajouter + réponse poussée au portail.
+# Sans réponse en 30 min : la demande expire (le portail l'affiche aussi de son côté).
+#
+# 1. rest_command.portail_reponse : dans mdm.yaml (sous rest_command de configuration.yaml), recharger.
+#
+# 2. Automation ci-dessous (Paramètres → Automatisations → nouvelle → YAML, ou via l'API).
+#    Remplacer <ID_WEBHOOK> par un id aléatoire (ex. temps-demande-$(openssl rand -hex 16)) et mettre la même
+#    URL dans HA_WEBHOOK_DEMANDE=http://192.168.10.10:8123/api/webhook/<ID_WEBHOOK> sur le LXC 123,
+#    puis systemctl restart mdm-portail.
+#    notify_parent : le même service que les autres notifications « à Rudy » (scripts mdm_*).
+
+alias: "Temps d'écran : demande de temps (portail)"
+id: temps_ecran_portail_demande
+description: "Demande +15/+30/+60 depuis l'icône Mon temps → notification actionnable à Rudy"
+mode: parallel
+max: 5
+triggers:
+  - trigger: webhook
+    webhook_id: <ID_WEBHOOK>
+    allowed_methods: [POST]
+    local_only: true
+variables:
+  notify_parent: notify.mobile_app_iphone_de_rudy   # à adapter
+  appareils:
+    ipad_cyril: {prenom: "Cyril", sensor: sensor.ipad_cyril_temps_restant}
+  appareil: "{{ trigger.json.appareil | default('') }}"
+  minutes: "{{ trigger.json.minutes | default(0) | int(0) }}"
+  prenom: "{{ appareils[appareil].prenom if appareil in appareils else appareil }}"
+  restant: "{{ states(appareils[appareil].sensor) | int(0) if appareil in appareils else 0 }}"
+  ref: "{{ context.id }}"
+conditions:
+  - condition: template
+    value_template: "{{ appareil in appareils and minutes in [15, 30, 60] and is_state('input_boolean.temps_ecran_actif', 'on') }}"
+actions:
+  - action: "{{ notify_parent }}"
+    data:
+      title: "⏳ {{ prenom }} demande {{ minutes }} min"
+      message: "Il lui reste {{ restant }} min aujourd'hui."
+      data:
+        tag: "temps-demande-{{ appareil }}"
+        push:
+          interruption-level: time-sensitive
+        actions:
+          - action: "OUI_{{ ref }}"
+            title: "Accepter +{{ minutes }} min"
+          - action: "QUINZE_{{ ref }}"
+            title: "Seulement +15 min"
+          - action: "NON_{{ ref }}"
+            title: "Refuser"
+            destructive: true
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data: {action: "OUI_{{ ref }}"}
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data: {action: "QUINZE_{{ ref }}"}
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data: {action: "NON_{{ ref }}"}
+    timeout: "00:30:00"
+    continue_on_timeout: true
+  - variables:
+      choix: "{{ wait.trigger.event.data.action.split('_')[0] if wait.trigger else 'AUCUN' }}"
+      accorde: "{{ minutes if choix == 'OUI' else (15 if choix == 'QUINZE' else 0) }}"
+  - choose:
+      - conditions: "{{ accorde | int > 0 }}"
+        sequence:
+          - action: script.temps_ecran_ajouter
+            data: {appareil: "{{ appareil }}", minutes: "{{ accorde | int }}"}
+          - action: rest_command.portail_reponse
+            data: {appareil: "{{ appareil }}", statut: accordee, minutes: "{{ accorde | int }}"}
+      - conditions: "{{ choix == 'NON' }}"
+        sequence:
+          - action: rest_command.portail_reponse
+            data: {appareil: "{{ appareil }}", statut: refusee, minutes: 0}
+    default:
+      # Pas de réponse : on retire la notification (le portail affiche l'expiration tout seul)
+      - action: "{{ notify_parent }}"
+        data:
+          message: clear_notification
+          data: {tag: "temps-demande-{{ appareil }}"}

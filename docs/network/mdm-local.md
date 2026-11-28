@@ -13,6 +13,7 @@ Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhones de Tristan et Elia
 | Masquer des apps | ✅ | Profil de restrictions (`blacklistedAppBundleIDs`), non retirable par l'enfant |
 | Temps d'écran par sessions, quota journalier, +15/+30/+60 | ✅ | Home Assistant (compte le temps de session, pas le temps d'écran réel). Hors session : mode réduit |
 | Icône « Mon temps » sur l'appareil (temps restant + Commencer/Arrêter, sans app ni compte HA) | ✅ | Web Clip non supprimable (MDM) → `portail.py` (LXC 123, :8082) → webhook HA |
+| Demander plus de temps depuis l'appareil (+15/+30/+60), réponse du parent depuis la notification | ✅ (à déployer) | Portail → webhook HA → notification actionnable à Rudy → `script.temps_ecran_ajouter` |
 | Mode réduit (seules quelques apps essentielles) | ✅ | Profil `be.tixhon.mdm.restrictions.reduit` (`whitelistedAppBundleIDs`) installé/retiré par HA |
 | Alerte si le profil MDM est retiré | ✅ | Webhook NanoMDM → HA : notification + coupure Internet |
 | Mesurer le temps d'écran réel | ❌ | Apple ne le donne à aucun MDM (seulement à Temps d'écran / Partage familial) |
@@ -54,12 +55,12 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 | Fichier | Rôle |
 |---|---|
 | `docker-compose.yml`, `scep/Dockerfile`, `init.sh` | Serveur (init.sh = création unique de la CA) |
-| `.env` (chmod 600, hors git) | `SCEP_CHALLENGE`, `NANOMDM_API_KEY`, `PUSH_TOPIC`, `NANOMDM_WEBHOOK_URL`, `PORTAIL_URL_TOKEN`, `PORTAIL_CLE_HA`, `HA_WEBHOOK_BASCULER` |
+| `.env` (chmod 600, hors git) | `SCEP_CHALLENGE`, `NANOMDM_API_KEY`, `PUSH_TOPIC`, `NANOMDM_WEBHOOK_URL`, `PORTAIL_URL_TOKEN`, `PORTAIL_CLE_HA`, `HA_WEBHOOK_BASCULER`, `HA_WEBHOOK_DEMANDE` |
 | `make-enroll-profile.py` | Génère `profiles/enroll.mobileconfig` (SCEP + MDM, `SignMessage`, `CheckOutWhenRemoved`) |
 | `serve-profile.py` | Sert le profil d'inscription sur le LAN (temporaire, voir procédure) |
 | `make-restrictions.py` | Génère `profiles/restrictions-base.mobileconfig` (apps masquées + protections) et `profiles/restrictions-reduit.mobileconfig` (mode réduit) |
 | `mdmcmd.py` | Envoie une commande JSON à un UDID et affiche la réponse de l'appareil |
-| `portail.py` (service systemd `mdm-portail`, port 8082) | Page « Mon temps » ouverte par l'icône : `GET /<appareil>?k=<PORTAIL_URL_TOKEN>`, bouton → webhook HA `HA_WEBHOOK_BASCULER`, HA pousse l'état sur `POST /etat` (en-tête `X-Cle`). Aucun jeton HA stocké. État dans `data/portail-etat.json` |
+| `portail.py` (service systemd `mdm-portail`, port 8082) | Page « Mon temps » ouverte par l'icône : `GET /<appareil>?k=<PORTAIL_URL_TOKEN>`, bouton → webhook HA `HA_WEBHOOK_BASCULER`, HA pousse l'état sur `POST /etat` (en-tête `X-Cle`). Demande de temps : `POST /<appareil>/demander`, réponse de HA sur `POST /reponse`. Aucun jeton HA stocké. État dans `data/portail-etat.json`, demandes dans `data/portail-demandes.json` |
 | `make-webclip.py <appareil>` | Génère `profiles/webclip-<appareil>.mobileconfig` (icône « Mon temps », `IsRemovable` false, plein écran, icône PNG générée) |
 
 ### Appareils
@@ -82,6 +83,7 @@ Accueil → carte « Temps d'écran » → sous-vue :
 - **Icône « Mon temps »** sur l'écran d'accueil de l'appareil : l'enfant voit son temps restant et lance / arrête lui-même sa session (quotas appliqués : sans temps restant le bouton est grisé). Fonctionne aussi en mode réduit : une icône web passe par Safari, donc le mode réduit autorise `com.apple.webapp` et `com.apple.mobilesafari`, avec un filtre web (`com.apple.webcontent-filter`, `WhitelistedBookmarks`) qui n'ouvre que `http://192.168.10.34:8082/`. Sans Safari autorisé, iOS masque l'icône (constaté le 2026-11-28). Testé : Arrêter puis Commencer depuis l'icône, y compris en mode réduit. Dans HA, le tableau de bord « Mon temps d'écran » (`/temps-cyril`) offre la même chose.
 - Mode sessions **ON** : hors session, l'appareil est en **mode réduit** : seules Réglages, Horloge, Appareil photo, Photos, Messages, FaceTime, Musique, Météo, Localiser, Téléphone et Home Assistant restent visibles (liste `AUTORISEES_REDUIT` de `make-restrictions.py`). Un adulte lance la session depuis HA.
 - Session : le mode réduit (et un éventuel mode Perdu) est retiré, +1 min utilisée par minute. À 5 min : bandeau orange « Plus que 5 minutes » sur la page « Mon temps » et notification à Rudy (l'app HA n'est pas installée sur l'iPad : la notification `notify.mobile_app_ipad_gen_5` ne sert que si elle l'est un jour). À 0 : retour en mode réduit et notification à Rudy. Le mode Perdu (écran bloqué) reste manuel (« Verrouiller »).
+- **Demander plus de temps** (depuis l'icône, quand le mode sessions est actif) : boutons « +15 / +30 / +60 min » sous le bouton principal. Rudy reçoit une notification avec « Accepter +N min », « Seulement +15 min » et « Refuser ». Accepter ajoute le temps (comme les boutons +15/+30/+60 de HA) et la page affiche « ✅ Demande acceptée » ; refuser affiche « ❌ Demande refusée ». Garde-fous (dans `portail.py`) : une seule demande en attente, 3 demandes par jour, 15 min de pause après un refus, expiration sans réponse après 30 min. Automation `temps_ecran_portail_demande` : [scripts/home-assistant/temps-ecran-demande.yaml](../../scripts/home-assistant/temps-ecran-demande.yaml).
 - Session demandée sans temps restant : refusée, notification « ⏳ Plus de temps » → ajouter du temps puis relancer.
 - Quotas communs : lundi 1 h 30, mardi 0, mercredi 2 h 30, jeudi 1 h 30, vendredi 0, **week-end 4 h partagées** samedi + dimanche.
 - Temps ajouté (+15/+30/+60) : valable le jour même (le week-end entier le samedi/dimanche).
@@ -102,6 +104,7 @@ Accueil → carte « Temps d'écran » → sous-vue :
 | `sensor.temps_d_ecran_quota_du_jour`, `sensor.<appareil>_temps_restant` | Calculés |
 | Automations `temps_ecran_decompte`, `temps_ecran_minuit`, `temps_ecran_activation` | Décompte chaque minute, remise à zéro, activation |
 | Automations `temps_ecran_portail_basculer` (webhook du portail, LAN) et `temps_ecran_portail_etat` (pousse restant/session/actif via `rest_command.portail_etat` à chaque changement, au démarrage, toutes les 5 min) | Icône « Mon temps » |
+| Automation `temps_ecran_portail_demande` (webhook du portail, LAN) + `rest_command.portail_reponse` | Demande de temps → notification actionnable → temps ajouté, réponse affichée sur la page |
 | Automation `mdm_evenements` (webhook, LAN, POST) | `mdm.CheckOut` → notification + coupure Internet ; commande HA refusée → notification |
 
 YAML (rest_command, input_boolean, input_number, template) : [scripts/home-assistant/mdm.yaml](../../scripts/home-assistant/mdm.yaml), dans `/config/configuration.yaml`. Scripts, automations et dashboard sont créés via l'API (pas dans le dépôt, décrits ici).
@@ -131,7 +134,14 @@ cd /opt/mdm-pilote
 4. **Inscription** : sur le LXC, `python3 make-enroll-profile.py`, puis `systemd-run --unit=mdm-profile-share --property=RuntimeMaxSec=3h /usr/bin/python3 /opt/mdm-pilote/serve-profile.py`. Télécharger `http://192.168.10.34:8081/enroll.mobileconfig` sur le Mac, le glisser sur l'appareil dans Configurator, valider dans Réglages → Profil téléchargé. Arrêter ensuite : `systemctl stop mdm-profile-share` (le fichier contient le secret SCEP).
 5. Récupérer l'UDID dans les logs (`docker logs mdm-nanomdm | grep Authenticate`), installer les restrictions (`InstallProfile`). Icône « Mon temps » : ajouter l'appareil dans `APPAREILS` de `portail.py` (prénom affiché), `python3 make-webclip.py <appareil>`, `InstallProfile` du webclip, `systemctl restart mdm-portail`. L'icône arrive en dernière page : la glisser une fois à la main dans le Dock (choix du 2026-11-28 : pas de disposition d'écran imposée par le MDM, pour laisser l'enfant ranger ses icônes ; Dock de l'iPad de Cyril : Mon temps, Musique, YouTube Kids).
 6. **Réseau** : mettre la MAC matérielle dans la réservation DHCP pfSense, ajouter l'IP dans l'alias `ENFANTS_MDM` (+ apply). Si Kea garde l'ancienne IP : voir dépannage.
-7. **HA** : ajouter l'appareil dans les tables `appareils` de `script.mdm_mode_perdu`, `script.temps_ecran_session` et de l'automation `mdm_evenements`, dans `APPAREILS` des automations `temps_ecran_*` (dont `temps_ecran_portail_*`, avec les entités déclencheuses de `temps_ecran_portail_etat`), dans les sélecteurs des scripts ; créer `input_boolean.mdm_<app>_verrouille`, `input_boolean.temps_ecran_<app>_session`, `input_number.temps_ecran_<app>_{utilise,bonus}`, le sensor `<app>_temps_restant`, un switch de verrouillage ; ajouter les puces dans le dashboard.
+7. **HA** : ajouter l'appareil dans les tables `appareils` de `script.mdm_mode_perdu`, `script.temps_ecran_session` et de l'automation `mdm_evenements`, dans `APPAREILS` des automations `temps_ecran_*` (dont `temps_ecran_portail_*` et la table `appareils` de `temps_ecran_portail_demande`, avec les entités déclencheuses de `temps_ecran_portail_etat`), dans les sélecteurs des scripts ; créer `input_boolean.mdm_<app>_verrouille`, `input_boolean.temps_ecran_<app>_session`, `input_number.temps_ecran_<app>_{utilise,bonus}`, le sensor `<app>_temps_restant`, un switch de verrouillage ; ajouter les puces dans le dashboard.
+
+### Déployer la demande de temps (RtxTools #12)
+
+1. HA : ajouter `rest_command.portail_reponse` (voir [mdm.yaml](../../scripts/home-assistant/mdm.yaml)), recharger les Commandes REST.
+2. HA : créer l'automation de [temps-ecran-demande.yaml](../../scripts/home-assistant/temps-ecran-demande.yaml) avec un `webhook_id` aléatoire et le bon service `notify_parent`.
+3. LXC 123 : copier `portail.py` dans `/opt/mdm-pilote`, ajouter `HA_WEBHOOK_DEMANDE=http://192.168.10.10:8123/api/webhook/<id>` au `.env`, `systemctl restart mdm-portail`.
+4. Test : depuis l'icône, « +15 min » → notification → Accepter → le temps restant augmente et la page affiche « Demande acceptée ».
 
 ### Renouveler le certificat push (avant le 2027-11-28)
 
@@ -165,3 +175,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 ## Historique
 
 - 2026-11-28 : LXC 123, NanoMDM + SCEP, NPM, alias et règle APNs pfSense. Certificat push. Supervision et inscription de l'iPad de Cyril, tests mode Perdu (aussi Internet coupé). Intégration HA (mode Perdu, webhook, dashboard). Restrictions de base (27 apps Apple masquées, effacement et profils interdits). Temps d'écran par sessions (quota journalier, +temps, mode réduit hors session), activé par l'interrupteur général. Test quota → 0 → mode réduit réussi. Icône « Mon temps » (portail LAN) et tableau de bord HA « Mon temps d'écran ». ⚠️ L'app HA de l'iPad est connectée avec le compte admin de Rudy : créer un compte Cyril non admin (à faire par Rudy). Réservation DHCP .96 corrigée (nouvelle MAC) et bail Kea supprimé.
+- 2026-11-28 : demande de temps depuis l'icône « Mon temps » (RtxTools #12) : code et doc, déploiement à faire.
