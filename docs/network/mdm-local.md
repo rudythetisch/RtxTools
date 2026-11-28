@@ -1,0 +1,162 @@
+# MDM local (NanoMDM) — contrôle parental des appareils iOS
+
+MDM auto-hébergé pour verrouiller et restreindre les appareils iOS des enfants, piloté depuis Home Assistant. Il complète la coupure Internet par pfSense ([[network/internet-appareils]]) : le MDM agit sur l'appareil lui-même, même en 4G.
+
+Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhones de Tristan et Elias : pas encore (il faudra les superviser, donc les effacer).
+
+## Ce que ça fait / ne fait pas
+
+| Fonction | État | Comment |
+|---|---|---|
+| Verrouiller l'appareil (écran bloqué avec message) | ✅ | Mode Perdu (`EnableLostMode`), appareil supervisé. Le code de l'enfant ne le déverrouille pas |
+| Débloquer à distance | ✅ | `DisableLostMode`. iOS redemande ensuite le code (pas Touch ID) : règle iOS, non contournable |
+| Masquer des apps | ✅ | Profil de restrictions (`blacklistedAppBundleIDs`), non retirable par l'enfant |
+| Temps d'écran par sessions, quota journalier, +15/+30/+60 | ✅ | Home Assistant (compte le temps de session, pas le temps d'écran réel). Hors session : mode réduit |
+| Mode réduit (seules quelques apps essentielles) | ✅ | Profil `be.tixhon.mdm.restrictions.reduit` (`whitelistedAppBundleIDs`) installé/retiré par HA |
+| Alerte si le profil MDM est retiré | ✅ | Webhook NanoMDM → HA : notification + coupure Internet |
+| Mesurer le temps d'écran réel | ❌ | Apple ne le donne à aucun MDM (seulement à Temps d'écran / Partage familial) |
+| Empêcher le retrait du profil MDM | ❌ | Réservé aux appareils inscrits via Apple Business/School Manager. Compensé par l'alerte |
+| Installer une app silencieusement | ❌ | Pas de VPP : `InstallApplication` demande confirmation avec l'identifiant Apple de l'enfant |
+
+## Architecture
+
+```
+Home Assistant (VM 100)                      iPad / iPhone (supervisé)
+  rest_command.nanomdm_commande                    ▲   │
+        │ PUT /v1/enqueue/<UDID> (LAN, clé API)    │   │ HTTPS mdm.tixhon.be/mdm
+        ▼                                          │   ▼ (check-in, réponses, signées)
+  NanoMDM (LXC 123, :9000) ── push ──▶ APNs Apple ─┘  NPM (LXC 105, .11) ──▶ NanoMDM :9000
+        │                                               └─ /scep ──▶ SCEP :8080 (identité appareil)
+        └── webhook (événements) ──▶ HA automation mdm_evenements
+```
+
+- La commande part de HA vers l'API NanoMDM (LAN uniquement), NanoMDM envoie un push APNs, l'appareil se réveille et vient chercher la commande sur `https://mdm.tixhon.be/mdm`. Aller-retour mesuré : ~1 s.
+- `mdm.tixhon.be` n'existe qu'en DNS interne (réécriture AdGuard `*.tixhon.be` → NPM). Pas d'enregistrement Cloudflare ni de route tunnel : le MDM ne fonctionne que sur le Wi-Fi de la maison (un appareil en 4G reçoit le push mais ne peut récupérer la commande qu'une fois rentré). À revoir si besoin hors maison.
+- pfSense laisse passer APNs (TCP 5223 vers 17.0.0.0/8) pour l'alias `ENFANTS_MDM`, même quand l'appareil est coupé d'Internet : un appareil coupé reste pilotable.
+
+## Composants
+
+| Élément | Valeur |
+|---|---|
+| LXC | 123 `mdm`, Debian 12, 1 cœur / 1 Go / swap 512 Mo, 8 Go (local-lvm), non privilégié, `nesting=1,keyctl=1`, `onboot`, `vmbr1` |
+| IP | 192.168.10.34/24 statique (hors plage DHCP .200–.250). SSH root : clés du Mac mini et du MacBook Pro |
+| Kit | `/opt/mdm-pilote` (copie sans secrets : `scripts/mdm-pilote/`) |
+| Conteneurs | `mdm-scep` (scepserver MicroMDM compilé depuis les sources, :8080, certificats appareils 10 ans) ; `mdm-nanomdm` (`ghcr.io/micromdm/nanomdm:0.9.0` épinglée — les tags n'ont pas de « v », stockage `filekv`, `-webhook-url`) |
+| CA SCEP | « MDM Maison CA », 20 ans, `data/scep-depot/` (créée par `init.sh`) |
+| Push APNs | via mdmcert.download + identifiant Apple de Rudy. **Expire le 2027-11-28**. Topic `com.apple.mgmt.External.a19b91e4-…` (`PUSH_TOPIC` du `.env`) |
+| NPM | proxy host 47 `mdm.tixhon.be` → `:9000`, location `/scep` → `:8080`, cert wildcard 57, `ssl_forced=false`, advanced `location /v1/ { return 403; }` |
+| pfSense | alias `ENFANTS_MDM` (id 2) + règle LAN pass TCP → 17.0.0.0/8:5223 juste avant « Bloquer Internet appareils » |
+| Sauvegarde | vzdump quotidien 03:00 (`all 1`) + offsite hebdo pCloud. `data/` (CA, base, certificat push) est indispensable : sans lui, réinscrire tous les appareils |
+
+### Fichiers du kit (`/opt/mdm-pilote`)
+
+| Fichier | Rôle |
+|---|---|
+| `docker-compose.yml`, `scep/Dockerfile`, `init.sh` | Serveur (init.sh = création unique de la CA) |
+| `.env` (chmod 600, hors git) | `SCEP_CHALLENGE`, `NANOMDM_API_KEY`, `PUSH_TOPIC`, `NANOMDM_WEBHOOK_URL` |
+| `make-enroll-profile.py` | Génère `profiles/enroll.mobileconfig` (SCEP + MDM, `SignMessage`, `CheckOutWhenRemoved`) |
+| `serve-profile.py` | Sert le profil d'inscription sur le LAN (temporaire, voir procédure) |
+| `make-restrictions.py` | Génère `profiles/restrictions-base.mobileconfig` (apps masquées + protections) et `profiles/restrictions-reduit.mobileconfig` (mode réduit) |
+| `mdmcmd.py` | Envoie une commande JSON à un UDID et affiche la réponse de l'appareil |
+
+### Appareils
+
+| Appareil | UDID | IP / MAC | Supervisé | Inscrit |
+|---|---|---|---|---|
+| iPad 5 Cyril (iOS 16.7.16, n° F9GTT2SHHLFC) | `c13bcaeb74adfff09b2bead35a27d64591aed05f` | .96 / `78:7b:8a:00:cc:94` (MAC matérielle, adresse privée désactivée) | ✅ | ✅ 2026-11-28 |
+| iPhone Xs Tristan | — | .97 | ❌ | ❌ |
+| iPhone 14 Pro Elias | — | .99 | ❌ | ❌ |
+
+## Utilisation au quotidien (Home Assistant)
+
+Accueil → carte « Temps d'écran » → sous-vue :
+
+- **Carte de l'appareil** : puces Internet existantes (10 min … Couper), « Verrouiller » / « Débloquer » (mode Perdu immédiat), et ligne « ▶ Session » / « ⏹ Fin de session », « +15 », « +30 », « +60 ». La tuile affiche « ▶ Session · reste 1 h 12 » ou « ⏸ · reste … » quand le mode sessions est actif, et « 🔒 Verrouillé » si l'appareil est bloqué.
+- **Carte « Réglages temps d'écran »** : interrupteur général « Mode sessions actif », quotas communs, compteurs par appareil.
+
+### Temps d'écran par sessions
+
+- Mode sessions **ON** : hors session, l'appareil est en **mode réduit** : seules Réglages, Horloge, Appareil photo, Photos, Messages, FaceTime, Musique, Météo, Localiser, Téléphone et Home Assistant restent visibles (liste `AUTORISEES_REDUIT` de `make-restrictions.py`). Un adulte lance la session depuis HA.
+- Session : le mode réduit (et un éventuel mode Perdu) est retiré, +1 min utilisée par minute. « Plus que 5 minutes ! » sur l'appareil à 5 min. À 0 : retour en mode réduit et notification à Rudy. Le mode Perdu (écran bloqué) reste manuel (« Verrouiller »).
+- Session demandée sans temps restant : refusée, notification « ⏳ Plus de temps » → ajouter du temps puis relancer.
+- Quotas communs : lundi 1 h 30, mardi 0, mercredi 2 h 30, jeudi 1 h 30, vendredi 0, **week-end 4 h partagées** samedi + dimanche.
+- Temps ajouté (+15/+30/+60) : valable le jour même (le week-end entier le samedi/dimanche).
+- Remise à zéro (utilisé + ajouté) chaque nuit à 00:00, sauf dans la nuit de samedi à dimanche.
+- Mode sessions **OFF** : sessions terminées, mode réduit et mode Perdu retirés.
+
+### Entités et scripts HA
+
+| Entité | Rôle |
+|---|---|
+| `rest_command.nanomdm_commande` | Envoie une commande (udid, request_type, message) à NanoMDM. Clé : `nanomdm_api_key` dans `secrets.yaml` |
+| `script.mdm_mode_perdu` (appareil, verrouiller, message) | Mode Perdu on/off, notifie Rudy en cas d'échec, met à jour `input_boolean.mdm_<appareil>_verrouille` |
+| `switch.verrouillage_ipad_cyril` | Interrupteur du mode Perdu |
+| `script.mdm_mode_reduit` (appareil, actif) | Installe / retire le profil mode réduit (base64 dans la variable `profil_b64`, à recopier si le profil change), met à jour `input_boolean.mdm_<appareil>_reduit` |
+| `script.temps_ecran_session` (appareil, demarrer), `script.temps_ecran_basculer`, `script.temps_ecran_ajouter` (appareil, minutes) | Sessions et temps ajouté |
+| `input_boolean.temps_ecran_actif`, `input_boolean.temps_ecran_<appareil>_session` | Mode sessions, session en cours |
+| `input_number.temps_ecran_quota_{lundi…vendredi,weekend}`, `input_number.temps_ecran_<appareil>_{utilise,bonus}` | Quotas et compteurs (minutes) |
+| `sensor.temps_d_ecran_quota_du_jour`, `sensor.<appareil>_temps_restant` | Calculés |
+| Automations `temps_ecran_decompte`, `temps_ecran_minuit`, `temps_ecran_activation` | Décompte chaque minute, remise à zéro, activation |
+| Automation `mdm_evenements` (webhook, LAN, POST) | `mdm.CheckOut` → notification + coupure Internet ; commande HA refusée → notification |
+
+YAML (rest_command, input_boolean, input_number, template) : [scripts/home-assistant/mdm.yaml](../../scripts/home-assistant/mdm.yaml), dans `/config/configuration.yaml`. Scripts, automations et dashboard sont créés via l'API (pas dans le dépôt, décrits ici).
+
+## Procédures
+
+### Envoyer une commande à la main
+
+```bash
+ssh root@192.168.10.34
+cd /opt/mdm-pilote
+./mdmcmd.py <UDID> '{"RequestType":"DeviceInformation","Queries":["OSVersion","BatteryLevel","IsSupervised"]}'
+./mdmcmd.py <UDID> '{"RequestType":"InstalledApplicationList"}'
+./mdmcmd.py <UDID> '{"RequestType":"InstallProfile"}' --profile profiles/restrictions-base.mobileconfig
+./mdmcmd.py <UDID> '{"RequestType":"RemoveProfile","Identifier":"be.tixhon.mdm.restrictions.base"}'
+```
+
+### Modifier les apps masquées
+
+Éditer la liste `MASQUEES` (ou `AUTORISEES_REDUIT` pour le mode réduit) dans `make-restrictions.py`, puis `python3 make-restrictions.py` et renvoyer `InstallProfile` (même identifiant : le profil est remplacé). Pour le mode réduit, recopier aussi `base64 -w0 profiles/restrictions-reduit.mobileconfig` dans la variable `profil_b64` de `script.mdm_mode_reduit`. Bundle IDs des apps tierces : `InstalledApplicationList`.
+
+### Ajouter un appareil (iPhone de Tristan ou d'Elias)
+
+1. **Sauvegarde iCloud** de l'appareil, puis désactiver « Localiser ».
+2. **Superviser** avec Apple Configurator (MacBook Pro, câble USB) : Préparer → Configuration manuelle → ☑ Superviser (☐ Apple School/Business, jumelage autorisé) → « Ne pas s'inscrire à un service de gestion » → écran de connexion Apple Business : champs vides, « Suivant » gris → organisation existante « Maison Tixhon » → Préparer (**efface l'appareil**).
+3. Assistant de configuration, restauration iCloud (identifiant de l'enfant). Wi-Fi maison : **désactiver l'adresse Wi-Fi privée**.
+4. **Inscription** : sur le LXC, `python3 make-enroll-profile.py`, puis `systemd-run --unit=mdm-profile-share --property=RuntimeMaxSec=3h /usr/bin/python3 /opt/mdm-pilote/serve-profile.py`. Télécharger `http://192.168.10.34:8081/enroll.mobileconfig` sur le Mac, le glisser sur l'appareil dans Configurator, valider dans Réglages → Profil téléchargé. Arrêter ensuite : `systemctl stop mdm-profile-share` (le fichier contient le secret SCEP).
+5. Récupérer l'UDID dans les logs (`docker logs mdm-nanomdm | grep Authenticate`), installer les restrictions (`InstallProfile`).
+6. **Réseau** : mettre la MAC matérielle dans la réservation DHCP pfSense, ajouter l'IP dans l'alias `ENFANTS_MDM` (+ apply). Si Kea garde l'ancienne IP : voir dépannage.
+7. **HA** : ajouter l'appareil dans les tables `appareils` de `script.mdm_mode_perdu`, `script.temps_ecran_session` et de l'automation `mdm_evenements`, dans `APPAREILS` des automations `temps_ecran_*`, dans les sélecteurs des scripts ; créer `input_boolean.mdm_<app>_verrouille`, `input_boolean.temps_ecran_<app>_session`, `input_number.temps_ecran_<app>_{utilise,bonus}`, le sensor `<app>_temps_restant`, un switch de verrouillage ; ajouter les puces dans le dashboard.
+
+### Renouveler le certificat push (avant le 2027-11-28)
+
+1. Nouvelle demande signée sur mdmcert.download (même compte), avec une CSR (la clé `push.key` existante peut être réutilisée).
+2. https://identity.apple.com/pushcert, **même identifiant Apple**, bouton **« Renew »** sur le certificat existant (pas « Create » : un nouveau topic obligerait à réinscrire tous les appareils).
+3. `cat MDM_…_Certificate.pem push.key | ssh root@192.168.10.34 'cd /opt/mdm-pilote && . ./.env && curl -s -T - -u nanomdm:$NANOMDM_API_KEY http://127.0.0.1:9000/v1/pushcert'` : vérifier que le topic renvoyé est identique.
+
+### Identité de supervision
+
+Elle n'existe que dans le trousseau du MacBook Pro. L'exporter (Configurator → Réglages → Organisations → « Maison Tixhon » → Exporter l'identité de supervision, .p12 + mot de passe) dans Vaultwarden. Sans elle, plus d'action de supervision par USB depuis un autre Mac sans effacer les appareils. Le MDM n'en a pas besoin.
+
+### Restaurer le serveur
+
+Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certificat push), les appareils continuent sans réinscription. Reconstruction à neuf : kit `scripts/mdm-pilote/` + `.env` (secrets dans Vaultwarden / ancienne sauvegarde), mais une nouvelle CA impose de réinscrire tous les appareils.
+
+## Dépannage et pièges
+
+- **Profil d'inscription refusé « Un profil comportant une entité MDM doit pouvoir être supprimé »** : pas de `PayloadRemovalDisallowed` sur un profil MDM sans Apple Business/School Manager.
+- **TLS** : le wildcard `*.tixhon.be` chaîne en ECDSA (ISRG Root X2), refusé silencieusement par iOS < 16. Test : `https://mdm.tixhon.be/scep?operation=GetCACaps` dans Safari sur l'appareil.
+- **Aucune trace de l'appareil côté serveur** après installation du profil : réseau de l'appareil, version iOS, ou erreur de profil (demander le message exact). Logs : `docker logs mdm-nanomdm`, `docker logs mdm-scep`, et `/data/logs/proxy-host-47_access.log` dans le LXC 105 (NPM).
+- **Configurator : « requiert une interaction de l'utilisateur »** : normal pour un profil MDM, valider dans Réglages de l'appareil.
+- **Configurator : fichiers grisés** dans la fenêtre d'ajout : mauvais menu (Apps au lieu de Profils). Glisser le `.mobileconfig` sur la vignette de l'appareil.
+- **L'effacement change la MAC** (nouvelle adresse privée) : l'appareil quitte sa réservation DHCP, donc la coupure Internet HA et l'exception APNs ne le visent plus. Désactiver l'adresse Wi-Fi privée et mettre la MAC matérielle dans la réservation.
+- **Kea garde l'ancienne IP** : un hôte réservé a un bail de 24 h ; Kea ne donne pas une IP réservée encore louée à une autre MAC. Pas de suppression dans la GUI pfSense 2.7.2 ni avec le compte API `claude` (403), socket root-only en SSH `rtixhon`. Solution (compte `rtixhon`, avec accord) : `POST /api/v2/diagnostics/command_prompt` avec `echo '{"command":"lease4-del","arguments":{"ip-address":"<IP>"}}' | nc -U -w 3 /var/run/kea4-ctrl-socket`, puis Wi-Fi off/on sur l'appareil.
+- **Message Safari « … car elle est restreinte »** : filtre web de Temps d'écran d'Apple (compte de l'enfant), pas le MDM. Réglages → Famille → enfant → Temps d'écran → Restrictions de contenu → Contenu web.
+- **Code « Temps d'écran »** demandé après restauration : réglage du compte de l'enfant (Partage familial), modifiable depuis l'iPhone du parent.
+- **Profil non signé (« Non vérifié »)** : normal, sans impact.
+- **Infuse** exige iOS 18 : impossible sur l'iPad 5 (iOS 16.7).
+- **Templates HA** : `range()` limité à 100 000 valeurs (bac à sable), et les données `perform-action` des puces Mushroom ne sont pas rendues comme templates (d'où `script.temps_ecran_basculer`).
+
+## Historique
+
+- 2026-11-28 : LXC 123, NanoMDM + SCEP, NPM, alias et règle APNs pfSense. Certificat push. Supervision et inscription de l'iPad de Cyril, tests mode Perdu (aussi Internet coupé). Intégration HA (mode Perdu, webhook, dashboard). Restrictions de base (27 apps Apple masquées, effacement et profils interdits). Temps d'écran par sessions (quota journalier, +temps, mode réduit hors session), activé par l'interrupteur général. Réservation DHCP .96 corrigée (nouvelle MAC) et bail Kea supprimé.

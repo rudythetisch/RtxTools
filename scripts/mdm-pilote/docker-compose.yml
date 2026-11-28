@@ -20,7 +20,7 @@ services:
     depends_on: [scep]
     # Identité des appareils vérifiée via l'en-tête Mdm-Signature (SignMessage=true dans
     # le profil d'inscription) : pas besoin de TLS mutuel derrière NPM / Cloudflare.
-    command: ["-ca", "/depot/ca.pem", "-api", "${NANOMDM_API_KEY}", "-storage", "filekv", "-storage-dsn", "/app/dbkv", "-debug"]
+    command: ["-ca", "/depot/ca.pem", "-api", "${NANOMDM_API_KEY}", "-storage", "filekv", "-storage-dsn", "/app/dbkv", "-webhook-url", "${NANOMDM_WEBHOOK_URL}", "-debug"]
     volumes:
       - ./data/scep-depot/ca.pem:/depot/ca.pem:ro
       - ./data/nanomdm-dbkv:/app/dbkv
