@@ -479,7 +479,7 @@ Mis en place le 2026-11-14. Bibliothèque auto-hébergée (lecteur web, OPDS, sy
 
 ## MDM local (NanoMDM) — LXC 123
 
-Mis en place le 2026-11-28 (partie serveur et réseau). But : pouvoir verrouiller les appareils iOS des enfants (pilote sur l'iPad 5 de Cyril) depuis un MDM auto-hébergé, en complément de la coupure Internet par pfSense ([[network/internet-appareils]]). Certificat push Apple chargé le 2026-11-28 ; l'inscription de l'iPad n'est **pas encore faite**.
+Mis en place le 2026-11-28 (partie serveur et réseau). But : pouvoir verrouiller les appareils iOS des enfants (pilote sur l'iPad 5 de Cyril) depuis un MDM auto-hébergé, en complément de la coupure Internet par pfSense ([[network/internet-appareils]]). Certificat push Apple chargé, iPad de Cyril supervisé et inscrit, verrouillage testé, intégration Home Assistant en place (tout le 2026-11-28).
 
 | Élément | Valeur |
 |---------|--------|
@@ -500,4 +500,16 @@ Copie du kit (sans secrets) dans le dépôt : `scripts/mdm-pilote/`. Commandes u
 
 **⚠️ TLS sur l'iPad 5** : le wildcard `*.tixhon.be` chaîne en ECDSA (ISRG Root X2), rejeté silencieusement par iOS < 16. L'iPad 5 doit être en iOS 16.x (son maximum est 16.7) ; vérifier en ouvrant `https://mdm.tixhon.be/scep?operation=GetCACaps` dans Safari sur l'iPad avant l'inscription.
 
-**Reste à faire** : profil d'inscription (SCEP + `SignMessage=true`), inscription de l'iPad, intégration Home Assistant. Ajouter les autres appareils dans l'alias `ENFANTS_MDM` au fur et à mesure.
+### Inscription de l'iPad de Cyril (2026-11-28)
+
+- **Supervision** : iPad effacé et supervisé avec Apple Configurator sur le MacBook Pro (Préparer > Configuration manuelle > Superviser, sans Apple Business/School Manager, « Ne pas s'inscrire » au MDM, organisation « Maison Tixhon »), puis restauré depuis sa sauvegarde iCloud (identifiant Apple de Cyril). Exporter l'identité de supervision (Configurator > Réglages > Organisations > Exporter, .p12) dans Vaultwarden : sans elle, plus d'action de supervision depuis un autre Mac sans effacer l'iPad.
+- **Profil d'inscription** : `make-enroll-profile.py` génère `profiles/enroll.mobileconfig` (SCEP + MDM, `SignMessage`, `CheckOutWhenRemoved`) depuis `.env`. Servi temporairement sur le LAN par `serve-profile.py` (`systemd-run --unit=mdm-profile-share --property=RuntimeMaxSec=3h`, `http://192.168.10.34:8081/enroll.mobileconfig`), puis arrêté : le fichier contient le secret SCEP. Installé par glisser-déposer sur l'iPad dans Configurator, puis validé dans Réglages > Profil téléchargé.
+- **Pièges** : iOS refuse un profil MDM `PayloadRemovalDisallowed` (« un profil comportant une entité MDM doit pouvoir être supprimé ») : seul un appareil inscrit via Apple Business/School Manager peut avoir un MDM non retirable. Le profil reste donc retirable par Cyril, d'où l'alerte webhook ci-dessous. Profil non signé (« Non vérifié ») : normal, sans impact.
+- **Appareil** : UDID `c13bcaeb74adfff09b2bead35a27d64591aed05f`, n° de série F9GTT2SHHLFC, iOS 16.7.16, supervisé. Wi-Fi « adresse privée » désactivée : MAC matérielle `78:7b:8a:00:cc:94`, réservation DHCP .96 mise à jour (l'effacement avait changé la MAC). Kea ne rend la .96 qu'une fois expiré le bail de l'ancienne MAC (pas de suppression de bail Kea dans la GUI pfSense 2.7.2, ni via le compte API `claude`).
+- **Tests** : `DeviceInformation` aller-retour en ~1 s (push APNs → réveil → réponse). Mode Perdu (`EnableLostMode` avec message) : écran bloqué, code de Cyril inopérant ; `DisableLostMode` le libère (iOS redemande alors le code, pas Touch ID, au premier déverrouillage : comportement iOS, non contournable sauf `ClearPasscode`, écarté).
+
+### Home Assistant
+
+YAML et détails : [scripts/home-assistant/mdm.yaml](../scripts/home-assistant/mdm.yaml). `rest_command.nanomdm_commande` (clé API dans `secrets.yaml` : `nanomdm_api_key`), `script.mdm_mode_perdu`, `switch.verrouillage_ipad_cyril` (état dans `input_boolean.mdm_ipad_cyril_verrouille`), automation webhook `mdm_evenements` : NanoMDM l'appelle (`-webhook-url`, URL dans `NANOMDM_WEBHOOK_URL` du `.env`) pour chaque événement. Profil retiré (`mdm.CheckOut`) → notification sur l'iPhone de Rudy + coupure Internet de l'appareil ; commande HA refusée → notification.
+
+**Reste à faire** : bouton dans la carte « Temps d'écran » du dashboard, restrictions MDM (bloquer l'adresse Wi-Fi privée, l'installation de profils, l'effacement), autres appareils (les iPhones devront aussi être supervisés, donc effacés). Ajouter chaque appareil dans l'alias `ENFANTS_MDM` et dans les tables `appareils` du script et de l'automation.
