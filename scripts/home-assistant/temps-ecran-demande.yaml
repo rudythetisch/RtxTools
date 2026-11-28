@@ -13,6 +13,12 @@
 #    URL dans HA_WEBHOOK_DEMANDE=http://192.168.10.10:8123/api/webhook/<ID_WEBHOOK> sur le LXC 123,
 #    puis systemctl restart mdm-portail.
 #    notify_parent : le même service que les autres notifications « à Rudy » (scripts mdm_*).
+#
+# 3. Réponse sans la notification (appui simple, notification perdue) : script ci-dessous + carte du dashboard
+#    (vue controle-parental, carte iPad Cyril) visible quand input_text.temps_ecran_ipad_cyril_demande n'est pas vide,
+#    avec des boutons qui appellent script.temps_ecran_repondre_demande (choix M15/M30/M60/AUTRE/NON ;
+#    AUTRE prend input_number.temps_ecran_demande_autre). Le script rejoue l'action de la notification :
+#    l'automation en attente la reçoit comme si le bouton de la notification avait été touché.
 
 alias: "Temps d'écran : demande de temps (portail)"
 id: temps_ecran_portail_demande
@@ -25,7 +31,7 @@ triggers:
     allowed_methods: [POST]
     local_only: true
 variables:
-  notify_parent: notify.mobile_app_iphone_de_rudy   # à adapter
+  notify_parent: notify.mobile_app_iphone_17_pro_max_de_tisch   # iPhone de Rudy
   appareils:
     ipad_cyril: {prenom: "Cyril", sensor: sensor.ipad_cyril_temps_restant}
   appareil: "{{ trigger.json.appareil | default('') }}"
@@ -44,6 +50,8 @@ actions:
       message: "Il lui reste {{ restant }} min aujourd'hui."
       data:
         tag: "temps-demande-{{ appareil }}-{{ ref }}"
+        # Un simple appui (qui fait disparaître les boutons) ouvre la vue Contrôle parental : carte « Demande en attente »
+        url: /lovelace/controle-parental
         push:
           interruption-level: time-sensitive
         actions:
@@ -61,6 +69,10 @@ actions:
           - action: "NON_{{ ref }}"
             title: "Refuser"
             destructive: true
+  # Demande en cours : sert à la carte « Demande en attente » et à script.temps_ecran_repondre_demande
+  - action: input_text.set_value
+    target: {entity_id: "input_text.temps_ecran_{{ appareil }}_demande"}
+    data: {value: "{{ ref }}"}
   - wait_for_trigger:
       - trigger: event
         event_type: mobile_app_notification_action
@@ -79,6 +91,11 @@ actions:
         event_data: {action: "NON_{{ ref }}"}
     timeout: "00:30:00"
     continue_on_timeout: true
+  - if: "{{ is_state('input_text.temps_ecran_' ~ appareil ~ '_demande', ref) }}"
+    then:
+      - action: input_text.set_value
+        target: {entity_id: "input_text.temps_ecran_{{ appareil }}_demande"}
+        data: {value: ""}
   - variables:
       choix: "{{ wait.trigger.event.data.action.split('_')[0] if wait.trigger else 'AUCUN' }}"
       texte: "{{ (wait.trigger.event.data.reply_text | default('')) if wait.trigger else '' }}"
@@ -110,3 +127,20 @@ actions:
         data:
           message: clear_notification
           data: {tag: "temps-demande-{{ appareil }}-{{ ref }}"}
+
+# --- Script (scripts.yaml ou via l'API : config/script/config/temps_ecran_repondre_demande) ---
+# temps_ecran_repondre_demande:
+#   alias: "Temps d'écran : répondre à une demande"
+#   mode: single
+#   fields:
+#     appareil: {example: ipad_cyril}
+#     choix: {example: M30}   # M15, M30, M60, AUTRE, NON
+#   sequence:
+#     - variables:
+#         ref: "{{ states('input_text.temps_ecran_' ~ appareil ~ '_demande') }}"
+#     - condition: template
+#       value_template: "{{ ref not in ['', 'unknown', 'unavailable'] }}"
+#     - event: mobile_app_notification_action
+#       event_data:
+#         action: "{{ choix }}_{{ ref }}"
+#         reply_text: "{{ states('input_number.temps_ecran_demande_autre') | int(0) }}"
