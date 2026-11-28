@@ -514,4 +514,12 @@ YAML et détails : [scripts/home-assistant/mdm.yaml](../scripts/home-assistant/m
 
 **Dashboard** : sous-vue « Temps d'écran », carte iPad Cyril : puce « Verrouiller » / « Débloquer » (bascule `switch.verrouillage_ipad_cyril`, avec confirmation). Les tuiles iPad Cyril (Accueil et sous-vue) affichent « 🔒 Verrouillé · » devant l'état Internet quand le mode Perdu est actif.
 
-**Reste à faire** : restrictions MDM (bloquer l'adresse Wi-Fi privée, l'installation de profils, l'effacement), autres appareils (les iPhones devront aussi être supervisés, donc effacés). Ajouter chaque appareil dans l'alias `ENFANTS_MDM` et dans les tables `appareils` du script et de l'automation.
+### Restrictions et temps d'écran (2026-11-28)
+
+- **Restrictions de base** (`make-restrictions.py` → `profiles/restrictions-base.mobileconfig`, identifiant `be.tixhon.mdm.restrictions.base`, installé par `mdmcmd.py UDID '{"RequestType":"InstallProfile"}' --profile …`) : 27 apps Apple masquées (`blacklistedAppBundleIDs`, liste dans le script ; Safari, App Store, Photos, Appareil photo, Messages, FaceTime, Musique, Horloge, Météo, Localiser gardés), `allowEraseContentAndSettings` et `allowUIConfigurationProfileInstallation` à false. Installé par le MDM : non retirable par l'enfant. Retrait : `RemoveProfile` avec l'identifiant.
+- `mdmcmd.py` : envoie n'importe quelle commande (JSON) à un UDID et affiche la réponse de l'appareil.
+- Le message Safari « … car elle est restreinte » vient du filtre web de Temps d'écran d'Apple sur le compte de l'enfant, pas du MDM.
+- Infuse exige iOS 18 : pas installable par le MDM sur l'iPad 5 (iOS 16.7). YouTube Kids déjà présent.
+- **Temps d'écran par sessions** (choix de Rudy, option 1) : hors session l'appareil est en mode Perdu ; « Session » le débloque et décompte le quota du jour, à 0 il se reverrouille (avertissement à 5 min sur l'appareil). Quotas communs : lundi 1 h 30, mardi 0, mercredi 2 h 30, jeudi 1 h 30, vendredi 0, week-end 4 h partagées samedi + dimanche. Puces +15/+30/+60 (temps ajouté pour le jour, ou le week-end). Interrupteur général `input_boolean.temps_ecran_actif` (Réglages temps d'écran, sous-vue « Temps d'écran ») : on = verrouille hors session, off = tout libre. Le MDM ne mesure pas le temps d'écran réel : on compte le temps de session.
+
+**Reste à faire** : restrictions supplémentaires (bloquer l'adresse Wi-Fi privée, l'installation de profils, l'effacement), autres appareils (les iPhones devront aussi être supervisés, donc effacés). Ajouter chaque appareil dans l'alias `ENFANTS_MDM` et dans les tables `appareils` du script et de l'automation.

@@ -5,36 +5,28 @@
 #      nanomdm_api_key: "<NANOMDM_API_KEY de /opt/mdm-pilote/.env sur le LXC 123>"
 #
 # 2. /config/configuration.yaml : le bloc rest_command ci-dessous s'ajoute SOUS la clé
-#    rest_command: existante (à côté des pfsense_*), input_boolean: et template: en fin de fichier.
-#    Puis check_config et recharger « Commandes REST », « Entrées booléennes », « Entités de modèle ».
-#
-# 3. Créés via l'API (stockés dans scripts.yaml / automations.yaml, pas ici) :
-#    - script.mdm_mode_perdu (champs appareil, verrouiller, message) : envoie EnableLostMode /
-#      DisableLostMode, notifie l'iPhone de Rudy si NanoMDM répond autre chose que 200, puis met
-#      à jour input_boolean.mdm_<appareil>_verrouille. Table appareil → UDID dans le script.
-#    - automation.mdm_evenements_… : déclencheur webhook (local_only, POST), id = fin de
-#      NANOMDM_WEBHOOK_URL dans /opt/mdm-pilote/.env. Topic mdm.CheckOut (profil retiré) →
-#      notification + script.internet_appareil (coupure Internet de l'IP de l'appareil).
-#      Réponse Error/CommandFormatError à une commande « ha-… » → notification.
-
-rest_command:
-  # Commande MDM vers NanoMDM (LXC 123 « mdm »)
-  # Variables : udid, request_type (EnableLostMode, DisableLostMode…), message (optionnel)
-  nanomdm_commande:
-    url: "http://192.168.10.34:9000/v1/enqueue/{{ udid }}"
-    method: put
-    username: nanomdm
-    password: !secret nanomdm_api_key
-    content_type: "application/xml"
-    timeout: 15
-    # range() limité à 100000 valeurs par le bac à sable des templates HA
-    payload: >-
-      <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Command</key><dict><key>RequestType</key><string>{{ request_type }}</string>{% if message is defined and message %}<key>Message</key><string>{{ message | e }}</string><key>Footnote</key><string>MDM Maison</string>{% endif %}</dict><key>CommandUUID</key><string>ha-{{ now().timestamp() | int }}-{{ range(10000, 99999) | random }}</string></dict></plist>
-
-input_boolean:
+#    rest_command: existante (à côté des pfsense_*), input_boolean:
   mdm_ipad_cyril_verrouille:
     name: "iPad Cyril verrouillé (MDM)"
     icon: mdi:cellphone-lock
+  temps_ecran_actif:
+    name: "Temps d'écran par sessions actif"
+    icon: mdi:timer-lock
+  temps_ecran_ipad_cyril_session:
+    name: "Session iPad Cyril"
+    icon: mdi:play-circle
+
+input_number:
+  # Quotas communs à tous les enfants (minutes). Le week-end est un seul pot samedi + dimanche.
+  temps_ecran_quota_lundi: {name: "Quota lundi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
+  temps_ecran_quota_mardi: {name: "Quota mardi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
+  temps_ecran_quota_mercredi: {name: "Quota mercredi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
+  temps_ecran_quota_jeudi: {name: "Quota jeudi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
+  temps_ecran_quota_vendredi: {name: "Quota vendredi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
+  temps_ecran_quota_weekend: {name: "Quota week-end (sam + dim)", min: 0, max: 1200, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-weekend}
+  # Compteurs par appareil (remis à zéro chaque nuit, sauf dans la nuit de samedi à dimanche)
+  temps_ecran_ipad_cyril_utilise: {name: "iPad Cyril : temps utilisé", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-sand}
+  temps_ecran_ipad_cyril_bonus: {name: "iPad Cyril : temps ajouté", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus}
 
 template:
   - switch:
@@ -52,3 +44,19 @@ template:
             data:
               appareil: ipad_cyril
               verrouiller: false
+  - sensor:
+      - name: "Temps d'écran quota du jour"
+        unique_id: temps_ecran_quota_jour
+        unit_of_measurement: min
+        icon: mdi:calendar-clock
+        state: >-
+          {% set j = ['lundi','mardi','mercredi','jeudi','vendredi','weekend','weekend'][now().weekday()] %}
+          {{ states('input_number.temps_ecran_quota_' ~ j) | float(0) | int }}
+      - name: "iPad Cyril temps restant"
+        unique_id: temps_ecran_ipad_cyril_restant
+        unit_of_measurement: min
+        icon: mdi:timer-outline
+        state: >-
+          {{ [ states('sensor.temps_d_ecran_quota_du_jour') | int(0)
+               + states('input_number.temps_ecran_ipad_cyril_bonus') | float(0) | int
+               - states('input_number.temps_ecran_ipad_cyril_utilise') | float(0) | int, 0 ] | max }}
