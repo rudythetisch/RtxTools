@@ -81,7 +81,7 @@ Accueil → carte « Temps d'écran » → sous-vue :
 
 - **Icône « Mon temps »** sur l'écran d'accueil de l'appareil : l'enfant voit son temps restant et lance / arrête lui-même sa session (quotas appliqués : sans temps restant le bouton est grisé). Fonctionne aussi en mode réduit (`com.apple.webapp` dans la liste autorisée). Dans HA, le tableau de bord « Mon temps d'écran » (`/temps-cyril`) offre la même chose.
 - Mode sessions **ON** : hors session, l'appareil est en **mode réduit** : seules Réglages, Horloge, Appareil photo, Photos, Messages, FaceTime, Musique, Météo, Localiser, Téléphone et Home Assistant restent visibles (liste `AUTORISEES_REDUIT` de `make-restrictions.py`). Un adulte lance la session depuis HA.
-- Session : le mode réduit (et un éventuel mode Perdu) est retiré, +1 min utilisée par minute. « Plus que 5 minutes ! » sur l'appareil à 5 min. À 0 : retour en mode réduit et notification à Rudy. Le mode Perdu (écran bloqué) reste manuel (« Verrouiller »).
+- Session : le mode réduit (et un éventuel mode Perdu) est retiré, +1 min utilisée par minute. À 5 min : bandeau orange « Plus que 5 minutes » sur la page « Mon temps » et notification à Rudy (l'app HA n'est pas installée sur l'iPad : la notification `notify.mobile_app_ipad_gen_5` ne sert que si elle l'est un jour). À 0 : retour en mode réduit et notification à Rudy. Le mode Perdu (écran bloqué) reste manuel (« Verrouiller »).
 - Session demandée sans temps restant : refusée, notification « ⏳ Plus de temps » → ajouter du temps puis relancer.
 - Quotas communs : lundi 1 h 30, mardi 0, mercredi 2 h 30, jeudi 1 h 30, vendredi 0, **week-end 4 h partagées** samedi + dimanche.
 - Temps ajouté (+15/+30/+60) : valable le jour même (le week-end entier le samedi/dimanche).

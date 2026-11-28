@@ -31,6 +31,8 @@ def page(app):
     r, ses, actif = int(e.get("restant", 0) or 0), e.get("session") == "on", e.get("actif") == "on"
     if not e:
         texte, lib, dis = "Connexion à la maison…", "Commencer", "disabled"
+    elif ses and r <= 5:
+        texte, lib, dis = f"⚠️ Plus que {r} minute{'s' if r > 1 else ''} ! Termine ce que tu fais.", "Arrêter", ""
     elif ses:
         texte, lib, dis = "Session en cours : le temps est décompté.", "Arrêter", ""
     elif r <= 0:
@@ -42,7 +44,7 @@ def page(app):
     maj = time.strftime("Mis à jour à %H:%M", time.localtime(e["ts"])) if e.get("ts") else ""
     return PAGE.format(nom=html.escape(APPAREILS[app]), restant=f"{r // 60} h {r % 60:02d}", texte=texte,
                        libelle=lib, dis=dis, app=app, k=TOKEN, maj=maj,
-                       couleur="#7b3fe4" if ses else ("#c62828" if r <= 0 else "#2e7d32"),
+                       couleur=("#e65100" if r <= 5 else "#7b3fe4") if ses else ("#c62828" if r <= 0 else "#2e7d32"),
                        bouton="#c62828" if ses else "#2e7d32").encode()
 
 class H(http.server.BaseHTTPRequestHandler):
