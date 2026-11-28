@@ -31,3 +31,26 @@ p = {
 }
 out = here / "profiles" / "restrictions-base.mobileconfig"
 out.write_bytes(plistlib.dumps(p)); print("OK", out, len(MASQUEES), "apps masquées")
+
+# --- Mode réduit (entre les sessions de temps d'écran) : seules ces apps restent visibles ---
+AUTORISEES_REDUIT = {
+    "Réglages": "com.apple.Preferences", "Horloge": "com.apple.mobiletimer", "Appareil photo": "com.apple.camera",
+    "Photos": "com.apple.mobileslideshow", "Messages": "com.apple.MobileSMS", "FaceTime": "com.apple.facetime",
+    "Musique": "com.apple.Music", "Météo": "com.apple.weather", "Localiser": "com.apple.findmy",
+    "Téléphone": "com.apple.mobilephone", "Home Assistant": "io.robbie.HomeAssistant",
+}
+r2 = {
+    "PayloadType": "com.apple.applicationaccess", "PayloadVersion": 1,
+    "PayloadIdentifier": "be.tixhon.mdm.restrictions.reduit.applicationaccess", "PayloadUUID": str(uuid.uuid4()).upper(),
+    "PayloadDisplayName": "Mode réduit",
+    "whitelistedAppBundleIDs": sorted(AUTORISEES_REDUIT.values()),
+}
+p2 = {
+    "PayloadType": "Configuration", "PayloadVersion": 1,
+    "PayloadIdentifier": "be.tixhon.mdm.restrictions.reduit", "PayloadUUID": str(uuid.uuid4()).upper(),
+    "PayloadDisplayName": "MDM Maison – mode réduit", "PayloadOrganization": "Maison Tixhon",
+    "PayloadDescription": "Hors session de temps d'écran : seules quelques apps essentielles restent disponibles.",
+    "PayloadScope": "System", "PayloadContent": [r2],
+}
+out2 = here / "profiles" / "restrictions-reduit.mobileconfig"
+out2.write_bytes(plistlib.dumps(p2)); print("OK", out2, len(AUTORISEES_REDUIT), "apps autorisées")
