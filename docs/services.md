@@ -479,47 +479,6 @@ Mis en place le 2026-11-14. Bibliothèque auto-hébergée (lecteur web, OPDS, sy
 
 ## MDM local (NanoMDM) — LXC 123
 
-Mis en place le 2026-11-28 (partie serveur et réseau). But : pouvoir verrouiller les appareils iOS des enfants (pilote sur l'iPad 5 de Cyril) depuis un MDM auto-hébergé, en complément de la coupure Internet par pfSense ([[network/internet-appareils]]). Certificat push Apple chargé, iPad de Cyril supervisé et inscrit, verrouillage testé, intégration Home Assistant en place (tout le 2026-11-28).
+Contrôle parental des appareils iOS des enfants (mode Perdu, apps masquées, temps d'écran par sessions dans Home Assistant), mis en place le 2026-11-28. LXC 123 `mdm` (192.168.10.34), NanoMDM 0.9.0 + SCEP en Docker dans `/opt/mdm-pilote`, publié en LAN seulement via NPM (proxy host 47, `mdm.tixhon.be`), alias pfSense `ENFANTS_MDM` + exception APNs. Certificat push à renouveler avant le **2027-11-28**.
 
-| Élément | Valeur |
-|---------|--------|
-| LXC | 123 `mdm`, Debian 12, 1 cœur / 1 Go / swap 512 Mo, disque 8 Go (local-lvm), non privilégié, `nesting=1,keyctl=1`, `onboot`, `vmbr1` |
-| IP | 192.168.10.34/24 statique (hors plage DHCP .200–.250), passerelle .1, DNS AdGuard .12. SSH root par clé du Mac mini |
-| Stack | Docker (get.docker.com) dans `/opt/mdm-pilote` : `mdm-scep` (scepserver MicroMDM compilé depuis les sources, port 8080, certificats appareils valables 10 ans) + `mdm-nanomdm` (`ghcr.io/micromdm/nanomdm:0.9.0`, version épinglée le 2026-11-28, port 9000, stockage `filekv`) |
-| Push APNs | certificat chargé le 2026-11-28 (via mdmcert.download, identifiant Apple de Rudy), **expire le 2027-11-28** : renouveler avant sur identity.apple.com/pushcert avec le même identifiant (« Renew », pas « Create », sinon le topic change et il faut réinscrire les appareils). Topic dans `PUSH_TOPIC` du `.env`. Clé privée `push.key` conservée par Rudy ; certificat + clé aussi stockés dans `data/nanomdm-dbkv/push_cert` |
-| CA | CA SCEP « MDM Maison CA » (20 ans) créée par `init.sh` dans `data/scep-depot/` |
-| Secrets | `/opt/mdm-pilote/.env` (chmod 600) : `SCEP_CHALLENGE`, `NANOMDM_API_KEY`. Jamais dans git. `PUSH_TOPIC` vide tant que le certificat push n'est pas chargé |
-| NPM | proxy host 47 `mdm.tixhon.be` → `http://192.168.10.34:9000`, custom location `/scep` → `:8080`, cert wildcard, `ssl_forced=false`, http2, block exploits, advanced `location /v1/ { return 403; }` (l'API NanoMDM n'est joignable qu'en LAN direct sur `192.168.10.34:9000`) |
-| DNS | couvert par la réécriture AdGuard `*.tixhon.be` → 192.168.10.11. **Aucun** enregistrement Cloudflare ni route tunnel : pas exposé à Internet |
-| pfSense | alias `ENFANTS_MDM` (192.168.10.96) + règle LAN pass TCP `ENFANTS_MDM` → `17.0.0.0/8:5223` placée juste avant `Bloquer Internet appareils` : un appareil coupé garde APNs, donc reçoit encore les commandes MDM |
-| Sauvegarde | job vzdump quotidien 03:00 (`all 1`, `syno-backup`) + offsite hebdo pCloud. Le dossier `data/` (CA + base) est indispensable : sans lui, il faut réinscrire les appareils |
-
-Un appareil coupé par Home Assistant joint toujours `mdm.tixhon.be` : c'est une IP du LAN (NPM), et la règle de blocage ne vise que `!lan`.
-
-Copie du kit (sans secrets) dans le dépôt : `scripts/mdm-pilote/`. Commandes utiles (dans le LXC) : `cd /opt/mdm-pilote && docker compose ps`, `docker compose logs -f nanomdm`. Contrôles faits le 2026-11-28 : `GetCACaps` répond en local et via `https://mdm.tixhon.be/scep`, `/v1/*` renvoie 403 via NPM, l'API répond avec la clé en LAN (401 sans).
-
-**⚠️ TLS sur l'iPad 5** : le wildcard `*.tixhon.be` chaîne en ECDSA (ISRG Root X2), rejeté silencieusement par iOS < 16. L'iPad 5 doit être en iOS 16.x (son maximum est 16.7) ; vérifier en ouvrant `https://mdm.tixhon.be/scep?operation=GetCACaps` dans Safari sur l'iPad avant l'inscription.
-
-### Inscription de l'iPad de Cyril (2026-11-28)
-
-- **Supervision** : iPad effacé et supervisé avec Apple Configurator sur le MacBook Pro (Préparer > Configuration manuelle > Superviser, sans Apple Business/School Manager, « Ne pas s'inscrire » au MDM, organisation « Maison Tixhon »), puis restauré depuis sa sauvegarde iCloud (identifiant Apple de Cyril). Exporter l'identité de supervision (Configurator > Réglages > Organisations > Exporter, .p12) dans Vaultwarden : sans elle, plus d'action de supervision depuis un autre Mac sans effacer l'iPad.
-- **Profil d'inscription** : `make-enroll-profile.py` génère `profiles/enroll.mobileconfig` (SCEP + MDM, `SignMessage`, `CheckOutWhenRemoved`) depuis `.env`. Servi temporairement sur le LAN par `serve-profile.py` (`systemd-run --unit=mdm-profile-share --property=RuntimeMaxSec=3h`, `http://192.168.10.34:8081/enroll.mobileconfig`), puis arrêté : le fichier contient le secret SCEP. Installé par glisser-déposer sur l'iPad dans Configurator, puis validé dans Réglages > Profil téléchargé.
-- **Pièges** : iOS refuse un profil MDM `PayloadRemovalDisallowed` (« un profil comportant une entité MDM doit pouvoir être supprimé ») : seul un appareil inscrit via Apple Business/School Manager peut avoir un MDM non retirable. Le profil reste donc retirable par Cyril, d'où l'alerte webhook ci-dessous. Profil non signé (« Non vérifié ») : normal, sans impact.
-- **Appareil** : UDID `c13bcaeb74adfff09b2bead35a27d64591aed05f`, n° de série F9GTT2SHHLFC, iOS 16.7.16, supervisé. Wi-Fi « adresse privée » désactivée : MAC matérielle `78:7b:8a:00:cc:94`, réservation DHCP .96 mise à jour (l'effacement avait changé la MAC). Kea ne rendait pas la .96, encore louée 24 h à l'ancienne MAC : pas de suppression de bail Kea dans la GUI pfSense 2.7.2, ni via le compte API `claude`, ni en SSH `rtixhon` (socket root). Solution : `POST /api/v2/diagnostics/command_prompt` (compte `rtixhon`) avec `echo '{"command":"lease4-del","arguments":{"ip-address":"192.168.10.96"}}' | nc -U -w 3 /var/run/kea4-ctrl-socket` (module lease_cmds chargé), puis Wi-Fi off/on sur l'appareil. iPad en .96 depuis le 2026-11-28 17:47.
-- **Tests** : `DeviceInformation` aller-retour en ~1 s (push APNs → réveil → réponse). Mode Perdu (`EnableLostMode` avec message) : écran bloqué, code de Cyril inopérant ; `DisableLostMode` le libère (iOS redemande alors le code, pas Touch ID, au premier déverrouillage : comportement iOS, non contournable sauf `ClearPasscode`, écarté).
-
-### Home Assistant
-
-YAML et détails : [scripts/home-assistant/mdm.yaml](../scripts/home-assistant/mdm.yaml). `rest_command.nanomdm_commande` (clé API dans `secrets.yaml` : `nanomdm_api_key`), `script.mdm_mode_perdu`, `switch.verrouillage_ipad_cyril` (état dans `input_boolean.mdm_ipad_cyril_verrouille`), automation webhook `mdm_evenements` : NanoMDM l'appelle (`-webhook-url`, URL dans `NANOMDM_WEBHOOK_URL` du `.env`) pour chaque événement. Profil retiré (`mdm.CheckOut`) → notification sur l'iPhone de Rudy + coupure Internet de l'appareil ; commande HA refusée → notification.
-
-**Dashboard** : sous-vue « Temps d'écran », carte iPad Cyril : puce « Verrouiller » / « Débloquer » (bascule `switch.verrouillage_ipad_cyril`, avec confirmation). Les tuiles iPad Cyril (Accueil et sous-vue) affichent « 🔒 Verrouillé · » devant l'état Internet quand le mode Perdu est actif.
-
-### Restrictions et temps d'écran (2026-11-28)
-
-- **Restrictions de base** (`make-restrictions.py` → `profiles/restrictions-base.mobileconfig`, identifiant `be.tixhon.mdm.restrictions.base`, installé par `mdmcmd.py UDID '{"RequestType":"InstallProfile"}' --profile …`) : 27 apps Apple masquées (`blacklistedAppBundleIDs`, liste dans le script ; Safari, App Store, Photos, Appareil photo, Messages, FaceTime, Musique, Horloge, Météo, Localiser gardés), `allowEraseContentAndSettings` et `allowUIConfigurationProfileInstallation` à false. Installé par le MDM : non retirable par l'enfant. Retrait : `RemoveProfile` avec l'identifiant.
-- `mdmcmd.py` : envoie n'importe quelle commande (JSON) à un UDID et affiche la réponse de l'appareil.
-- Le message Safari « … car elle est restreinte » vient du filtre web de Temps d'écran d'Apple sur le compte de l'enfant, pas du MDM.
-- Infuse exige iOS 18 : pas installable par le MDM sur l'iPad 5 (iOS 16.7). YouTube Kids déjà présent.
-- **Temps d'écran par sessions** (choix de Rudy, option 1) : hors session l'appareil est en mode Perdu ; « Session » le débloque et décompte le quota du jour, à 0 il se reverrouille (avertissement à 5 min sur l'appareil). Quotas communs : lundi 1 h 30, mardi 0, mercredi 2 h 30, jeudi 1 h 30, vendredi 0, week-end 4 h partagées samedi + dimanche. Puces +15/+30/+60 (temps ajouté pour le jour, ou le week-end). Interrupteur général `input_boolean.temps_ecran_actif` (Réglages temps d'écran, sous-vue « Temps d'écran ») : on = verrouille hors session, off = tout libre. Le MDM ne mesure pas le temps d'écran réel : on compte le temps de session.
-
-**Reste à faire** : restrictions supplémentaires (bloquer l'adresse Wi-Fi privée, l'installation de profils, l'effacement), autres appareils (les iPhones devront aussi être supervisés, donc effacés). Ajouter chaque appareil dans l'alias `ENFANTS_MDM` et dans les tables `appareils` du script et de l'automation.
+Documentation complète (architecture, utilisation, procédures, dépannage) : [[network/mdm-local]].
