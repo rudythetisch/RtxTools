@@ -14,8 +14,8 @@ WEBHOOK_DEMANDE = env.get("HA_WEBHOOK_DEMANDE", "")  # vide : bouton « Demander
 APPAREILS = {"ipad_cyril": "Cyril"}
 ETAT_F = here / "data" / "portail-etat.json"
 etat = json.loads(ETAT_F.read_text()) if ETAT_F.exists() else {}
-# Demandes de temps : une seule en attente à la fois, 3 par jour, 15 min de pause après un refus
-DEMANDES_MAX_JOUR, PAUSE_APRES_REFUS, EXPIRATION, AFFICHAGE_REPONSE = 3, 15 * 60, 30 * 60, 30 * 60
+# Demandes de temps : une seule en attente à la fois, 30 s de pause après un refus (choix de Rudy, 2026-11-28)
+PAUSE_APRES_REFUS, EXPIRATION, AFFICHAGE_REPONSE = 30, 30 * 60, 30 * 60
 DEMANDES_F = here / "data" / "portail-demandes.json"
 demandes = json.loads(DEMANDES_F.read_text()) if DEMANDES_F.exists() else {}
 
@@ -50,8 +50,6 @@ def bloc_demande(app, actif):
             return msg
     elif st == "expiree" and rep_recente:
         msg = '<p class="d">Pas de réponse pour l\'instant. Tu peux redemander.</p>'
-    if d.get("nb", 0) >= DEMANDES_MAX_JOUR:
-        return msg + '<p class="d">Plus de demande possible aujourd\'hui.</p>'
     return (msg + f'<form class="r" method="post" action="/{app}/demander?k={TOKEN}">'
             '<button class="p">🙋 Demander du temps</button></form>')
 
@@ -133,7 +131,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if len(parts) == 2 and parts[0] in APPAREILS and parts[1] == "demander" and self._ok_token(q) and WEBHOOK_DEMANDE:
             app = parts[0]
             d, now = demande(app), time.time()
-            libre = (d.get("statut") != "attente" and d.get("nb", 0) < DEMANDES_MAX_JOUR
+            libre = (d.get("statut") != "attente"
                      and not (d.get("statut") == "refusee" and now - d.get("ts_reponse", 0) < PAUSE_APRES_REFUS))
             if libre and etat.get(app, {}).get("actif") == "on":
                 req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app}).encode(),
