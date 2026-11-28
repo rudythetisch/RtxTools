@@ -43,7 +43,7 @@ actions:
       title: "🙋 {{ prenom }} demande du temps"
       message: "Il lui reste {{ restant }} min aujourd'hui."
       data:
-        tag: "temps-demande-{{ appareil }}"
+        tag: "temps-demande-{{ appareil }}-{{ ref }}"
         push:
           interruption-level: time-sensitive
         actions:
@@ -105,8 +105,8 @@ actions:
             data:
               message: "Durée non comprise (« {{ texte }} ») : rien n'a été ajouté pour {{ prenom }}. Utilise +15/+30/+60 dans HA."
     default:
-      # Pas de réponse : on retire la notification (le portail affiche l'expiration tout seul)
+      # Pas de réponse : on retire CETTE notification (tag unique par demande, sans toucher à une plus récente)
       - action: "{{ notify_parent }}"
         data:
           message: clear_notification
-          data: {tag: "temps-demande-{{ appareil }}"}
+          data: {tag: "temps-demande-{{ appareil }}-{{ ref }}"}
