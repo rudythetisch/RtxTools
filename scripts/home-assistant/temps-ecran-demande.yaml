@@ -31,11 +31,13 @@ variables:
   appareil: "{{ trigger.json.appareil | default('') }}"
   prenom: "{{ appareils[appareil].prenom if appareil in appareils else appareil }}"
   restant: "{{ states(appareils[appareil].sensor) | int(0) if appareil in appareils else 0 }}"
-  ref: "{{ context.id }}"
 conditions:
   - condition: template
     value_template: "{{ appareil in appareils and is_state('input_boolean.temps_ecran_actif', 'on') }}"
 actions:
+  # context n'existe pas dans les variables de l'automation (UndefinedError), seulement dans les actions
+  - variables:
+      ref: "{{ context.id }}"
   - action: "{{ notify_parent }}"
     data:
       title: "🙋 {{ prenom }} demande du temps"
