@@ -37,10 +37,22 @@ variables:
   appareil: "{{ trigger.json.appareil | default('') }}"
   prenom: "{{ appareils[appareil].prenom if appareil in appareils else appareil }}"
   restant: "{{ states(appareils[appareil].sensor) | int(0) if appareil in appareils else 0 }}"
+  annuler: "{{ trigger.json.annuler | default(false) | bool(false) }}"
 conditions:
   - condition: template
-    value_template: "{{ appareil in appareils and is_state('input_boolean.temps_ecran_actif', 'on') }}"
+    value_template: "{{ appareil in appareils and (annuler or is_state('input_boolean.temps_ecran_actif', 'on')) }}"
 actions:
+  # Annulation depuis le portail ({"annuler": true}) : on réveille la demande en attente avec ANNULE_<ref>,
+  # elle retire la notification de Rudy et se termine (le portail a déjà affiché « Demande annulée »)
+  - if: "{{ annuler }}"
+    then:
+      - variables:
+          ref_en_cours: "{{ states('input_text.temps_ecran_' ~ appareil ~ '_demande') }}"
+      - if: "{{ ref_en_cours not in ['', 'unknown', 'unavailable'] }}"
+        then:
+          - event: mobile_app_notification_action
+            event_data: {action: "ANNULE_{{ ref_en_cours }}"}
+      - stop: "Demande annulée depuis le portail"
   # context n'existe pas dans les variables de l'automation (UndefinedError), seulement dans les actions
   - variables:
       ref: "{{ context.id }}"
@@ -89,6 +101,9 @@ actions:
       - trigger: event
         event_type: mobile_app_notification_action
         event_data: {action: "NON_{{ ref }}"}
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data: {action: "ANNULE_{{ ref }}"}
     timeout: "00:30:00"
     continue_on_timeout: true
   - if: "{{ is_state('input_text.temps_ecran_' ~ appareil ~ '_demande', ref) }}"
@@ -115,6 +130,13 @@ actions:
         sequence:
           - action: rest_command.portail_reponse
             data: {appareil: "{{ appareil }}", statut: refusee, minutes: 0}
+      - conditions: "{{ choix == 'ANNULE' }}"
+        sequence:
+          # Annulée par l'enfant : on retire la notification, sans répondre au portail (il sait déjà)
+          - action: "{{ notify_parent }}"
+            data:
+              message: clear_notification
+              data: {tag: "temps-demande-{{ appareil }}-{{ ref }}"}
       - conditions: "{{ choix == 'AUTRE' }}"
         sequence:
           # Durée illisible : on prévient Rudy, la demande reste en attente côté portail jusqu'à expiration
