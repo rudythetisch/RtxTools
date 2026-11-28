@@ -73,10 +73,12 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 
 ## Utilisation au quotidien (Home Assistant)
 
-Accueil → carte « Temps d'écran » → sous-vue :
+Accueil → tuile « Contrôle parental » (résumé : appareils coupés, iPad verrouillé, session en cours) → vue **`/lovelace/controle-parental`**, une seule vue (YAML : [scripts/home-assistant/dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml)) :
 
-- **Carte de l'appareil** : puces Internet existantes (10 min … Couper), « Verrouiller » / « Débloquer » (mode Perdu immédiat), et ligne « ▶ Session » / « ⏹ Fin de session », « +15 », « +30 », « +60 ». La tuile affiche « ▶ Session · reste 1 h 12 » ou « ⏸ · reste … » quand le mode sessions est actif, et « 🔒 Verrouillé » si l'appareil est bloqué.
-- **Carte « Réglages temps d'écran »** : interrupteur général « Mode sessions actif », quotas communs, compteurs par appareil.
+- **Carte « Réglages généraux »** : « Tout couper » / « Tout rétablir » (Internet, 5 appareils), interrupteur « Mode sessions », quotas par jour.
+- **Carte iPad Cyril** : état (« 🔒 Verrouillé », « ▶ Session » ou « ⏸ Mode réduit », temps restant, Internet). Ligne 1 : « Session » / « Fin de session », « +15 », « +30 », « +60 ». Ligne 2 : « Verrouiller » / « Débloquer » (mode Perdu immédiat), « Couper Internet » / « Rétablir Internet ». Pas de minuteur : les sessions le remplacent.
+- **Carte « 🙋 Demande de temps en attente »** (orange, sous la carte iPad, visible seulement si `input_text.temps_ecran_ipad_cyril_demande` n'est pas vide) : secours si la notification a disparu. « +15 min », « +30 min », « +1 h », « Refuser », ou une autre durée (`input_number.temps_ecran_demande_autre`) puis « Donner » ; tout passe par `script.temps_ecran_repondre_demande`.
+- **Cartes iPhone Elias, iPhone Tristan, Apple TV, Switch** : état Internet (« ⏱ jusqu'à HH:MM » si minuteur), minuteurs 30 min / 1 h / 2 h et « Couper / Rétablir Internet ». Les iPhones perdront leurs minuteurs quand ils passeront au MDM, comme l'iPad.
 
 ### Temps d'écran par sessions
 
@@ -134,7 +136,7 @@ cd /opt/mdm-pilote
 4. **Inscription** : sur le LXC, `python3 make-enroll-profile.py`, puis `systemd-run --unit=mdm-profile-share --property=RuntimeMaxSec=3h /usr/bin/python3 /opt/mdm-pilote/serve-profile.py`. Télécharger `http://192.168.10.34:8081/enroll.mobileconfig` sur le Mac, le glisser sur l'appareil dans Configurator, valider dans Réglages → Profil téléchargé. Arrêter ensuite : `systemctl stop mdm-profile-share` (le fichier contient le secret SCEP).
 5. Récupérer l'UDID dans les logs (`docker logs mdm-nanomdm | grep Authenticate`), installer les restrictions (`InstallProfile`). Icône « Mon temps » : ajouter l'appareil dans `APPAREILS` de `portail.py` (prénom affiché), `python3 make-webclip.py <appareil>`, `InstallProfile` du webclip, `systemctl restart mdm-portail`. L'icône arrive en dernière page : la glisser une fois à la main dans le Dock (choix du 2026-11-28 : pas de disposition d'écran imposée par le MDM, pour laisser l'enfant ranger ses icônes ; Dock de l'iPad de Cyril : Mon temps, Musique, YouTube Kids).
 6. **Réseau** : mettre la MAC matérielle dans la réservation DHCP pfSense, ajouter l'IP dans l'alias `ENFANTS_MDM` (+ apply). Si Kea garde l'ancienne IP : voir dépannage.
-7. **HA** : ajouter l'appareil dans les tables `appareils` de `script.mdm_mode_perdu`, `script.temps_ecran_session` et de l'automation `mdm_evenements`, dans `APPAREILS` des automations `temps_ecran_*` (dont `temps_ecran_portail_*` et la table `appareils` de `temps_ecran_portail_demande`, avec les entités déclencheuses de `temps_ecran_portail_etat`), dans les sélecteurs des scripts ; créer `input_boolean.mdm_<app>_verrouille`, `input_boolean.temps_ecran_<app>_session`, `input_number.temps_ecran_<app>_{utilise,bonus}`, le sensor `<app>_temps_restant`, un switch de verrouillage ; ajouter les puces dans le dashboard.
+7. **HA** : ajouter l'appareil dans les tables `appareils` de `script.mdm_mode_perdu`, `script.temps_ecran_session` et de l'automation `mdm_evenements`, dans `APPAREILS` des automations `temps_ecran_*` (dont `temps_ecran_portail_*` et la table `appareils` de `temps_ecran_portail_demande`, avec les entités déclencheuses de `temps_ecran_portail_etat`), dans les sélecteurs des scripts ; créer `input_boolean.mdm_<app>_verrouille`, `input_boolean.temps_ecran_<app>_session`, `input_number.temps_ecran_<app>_{utilise,bonus}`, le sensor `<app>_temps_restant`, un switch de verrouillage ; adapter sa carte dans la vue « Contrôle parental » (même modèle que la carte iPad Cyril, YAML dans le dépôt).
 
 ### Déployer la demande de temps (RtxTools #12)
 
