@@ -11,7 +11,8 @@ Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhones de Tristan et Elia
 | Verrouiller l'appareil (écran bloqué avec message) | ✅ | Mode Perdu (`EnableLostMode`), appareil supervisé. Le code de l'enfant ne le déverrouille pas |
 | Débloquer à distance | ✅ | `DisableLostMode`. iOS redemande ensuite le code (pas Touch ID) : règle iOS, non contournable |
 | Masquer des apps | ✅ | Profil de restrictions (`blacklistedAppBundleIDs`), non retirable par l'enfant |
-| Temps d'écran par sessions, quota journalier, +15/+30/+60 | ✅ | Home Assistant (compte le temps de session, pas le temps d'écran réel) |
+| Temps d'écran par sessions, quota journalier, +15/+30/+60 | ✅ | Home Assistant (compte le temps de session, pas le temps d'écran réel). Hors session : mode réduit |
+| Mode réduit (seules quelques apps essentielles) | ✅ | Profil `be.tixhon.mdm.restrictions.reduit` (`whitelistedAppBundleIDs`) installé/retiré par HA |
 | Alerte si le profil MDM est retiré | ✅ | Webhook NanoMDM → HA : notification + coupure Internet |
 | Mesurer le temps d'écran réel | ❌ | Apple ne le donne à aucun MDM (seulement à Temps d'écran / Partage familial) |
 | Empêcher le retrait du profil MDM | ❌ | Réservé aux appareils inscrits via Apple Business/School Manager. Compensé par l'alerte |
@@ -55,7 +56,7 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 | `.env` (chmod 600, hors git) | `SCEP_CHALLENGE`, `NANOMDM_API_KEY`, `PUSH_TOPIC`, `NANOMDM_WEBHOOK_URL` |
 | `make-enroll-profile.py` | Génère `profiles/enroll.mobileconfig` (SCEP + MDM, `SignMessage`, `CheckOutWhenRemoved`) |
 | `serve-profile.py` | Sert le profil d'inscription sur le LAN (temporaire, voir procédure) |
-| `make-restrictions.py` | Génère `profiles/restrictions-base.mobileconfig` (apps masquées + protections) |
+| `make-restrictions.py` | Génère `profiles/restrictions-base.mobileconfig` (apps masquées + protections) et `profiles/restrictions-reduit.mobileconfig` (mode réduit) |
 | `mdmcmd.py` | Envoie une commande JSON à un UDID et affiche la réponse de l'appareil |
 
 ### Appareils
@@ -75,13 +76,13 @@ Accueil → carte « Temps d'écran » → sous-vue :
 
 ### Temps d'écran par sessions
 
-- Mode sessions **ON** : l'appareil est verrouillé hors session. Un adulte lance la session depuis HA (l'enfant ne peut pas : son appareil est bloqué).
-- Pendant une session, +1 min utilisée par minute. « Plus que 5 minutes ! » sur l'appareil à 5 min. À 0 : reverrouillage automatique et notification à Rudy.
+- Mode sessions **ON** : hors session, l'appareil est en **mode réduit** : seules Réglages, Horloge, Appareil photo, Photos, Messages, FaceTime, Musique, Météo, Localiser, Téléphone et Home Assistant restent visibles (liste `AUTORISEES_REDUIT` de `make-restrictions.py`). Un adulte lance la session depuis HA.
+- Session : le mode réduit (et un éventuel mode Perdu) est retiré, +1 min utilisée par minute. « Plus que 5 minutes ! » sur l'appareil à 5 min. À 0 : retour en mode réduit et notification à Rudy. Le mode Perdu (écran bloqué) reste manuel (« Verrouiller »).
 - Session demandée sans temps restant : refusée, notification « ⏳ Plus de temps » → ajouter du temps puis relancer.
 - Quotas communs : lundi 1 h 30, mardi 0, mercredi 2 h 30, jeudi 1 h 30, vendredi 0, **week-end 4 h partagées** samedi + dimanche.
 - Temps ajouté (+15/+30/+60) : valable le jour même (le week-end entier le samedi/dimanche).
 - Remise à zéro (utilisé + ajouté) chaque nuit à 00:00, sauf dans la nuit de samedi à dimanche.
-- Mode sessions **OFF** : sessions terminées, appareils débloqués.
+- Mode sessions **OFF** : sessions terminées, mode réduit et mode Perdu retirés.
 
 ### Entités et scripts HA
 
@@ -90,6 +91,7 @@ Accueil → carte « Temps d'écran » → sous-vue :
 | `rest_command.nanomdm_commande` | Envoie une commande (udid, request_type, message) à NanoMDM. Clé : `nanomdm_api_key` dans `secrets.yaml` |
 | `script.mdm_mode_perdu` (appareil, verrouiller, message) | Mode Perdu on/off, notifie Rudy en cas d'échec, met à jour `input_boolean.mdm_<appareil>_verrouille` |
 | `switch.verrouillage_ipad_cyril` | Interrupteur du mode Perdu |
+| `script.mdm_mode_reduit` (appareil, actif) | Installe / retire le profil mode réduit (base64 dans la variable `profil_b64`, à recopier si le profil change), met à jour `input_boolean.mdm_<appareil>_reduit` |
 | `script.temps_ecran_session` (appareil, demarrer), `script.temps_ecran_basculer`, `script.temps_ecran_ajouter` (appareil, minutes) | Sessions et temps ajouté |
 | `input_boolean.temps_ecran_actif`, `input_boolean.temps_ecran_<appareil>_session` | Mode sessions, session en cours |
 | `input_number.temps_ecran_quota_{lundi…vendredi,weekend}`, `input_number.temps_ecran_<appareil>_{utilise,bonus}` | Quotas et compteurs (minutes) |
@@ -114,7 +116,7 @@ cd /opt/mdm-pilote
 
 ### Modifier les apps masquées
 
-Éditer la liste `MASQUEES` dans `make-restrictions.py`, puis `python3 make-restrictions.py` et renvoyer `InstallProfile` (même identifiant : le profil est remplacé). Bundle IDs des apps tierces : `InstalledApplicationList`.
+Éditer la liste `MASQUEES` (ou `AUTORISEES_REDUIT` pour le mode réduit) dans `make-restrictions.py`, puis `python3 make-restrictions.py` et renvoyer `InstallProfile` (même identifiant : le profil est remplacé). Pour le mode réduit, recopier aussi `base64 -w0 profiles/restrictions-reduit.mobileconfig` dans la variable `profil_b64` de `script.mdm_mode_reduit`. Bundle IDs des apps tierces : `InstalledApplicationList`.
 
 ### Ajouter un appareil (iPhone de Tristan ou d'Elias)
 
@@ -157,4 +159,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 
 ## Historique
 
-- 2026-11-28 : LXC 123, NanoMDM + SCEP, NPM, alias et règle APNs pfSense. Certificat push. Supervision et inscription de l'iPad de Cyril, tests mode Perdu (aussi Internet coupé). Intégration HA (mode Perdu, webhook, dashboard). Restrictions de base (27 apps Apple masquées, effacement et profils interdits). Temps d'écran par sessions (quota journalier, +temps), activé par l'interrupteur général. Réservation DHCP .96 corrigée (nouvelle MAC) et bail Kea supprimé.
+- 2026-11-28 : LXC 123, NanoMDM + SCEP, NPM, alias et règle APNs pfSense. Certificat push. Supervision et inscription de l'iPad de Cyril, tests mode Perdu (aussi Internet coupé). Intégration HA (mode Perdu, webhook, dashboard). Restrictions de base (27 apps Apple masquées, effacement et profils interdits). Temps d'écran par sessions (quota journalier, +temps, mode réduit hors session), activé par l'interrupteur général. Réservation DHCP .96 corrigée (nouvelle MAC) et bail Kea supprimé.

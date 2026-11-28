@@ -1,11 +1,35 @@
 # MDM local (NanoMDM, LXC 123) piloté depuis Home Assistant — mis en place le 2026-11-28
-# Voir docs/services.md, section « MDM local (NanoMDM) ».
+# Voir docs/network/mdm-local.md (utilisation, entités, procédures).
 #
 # 1. /config/secrets.yaml :
 #      nanomdm_api_key: "<NANOMDM_API_KEY de /opt/mdm-pilote/.env sur le LXC 123>"
 #
-# 2. /config/configuration.yaml : le bloc rest_command ci-dessous s'ajoute SOUS la clé
-#    rest_command: existante (à côté des pfsense_*), input_boolean:
+# 2. /config/configuration.yaml : le bloc rest_command ci-dessous va SOUS la clé rest_command
+#    existante (à côté des pfsense_*) ; les blocs input_boolean, input_number et template en fin
+#    de fichier. Puis check_config et recharger Commandes REST, Entrées booléennes, Entrées
+#    numériques et Entités de modèle.
+#
+# 3. Créés via l API (scripts.yaml / automations.yaml / dashboard, pas ici) : voir la doc.
+#    script.mdm_mode_perdu, script.mdm_mode_reduit (base64 du profil mode réduit dans la
+#    variable profil_b64), script.temps_ecran_session / _basculer / _ajouter, automations
+#    mdm_evenements (webhook NanoMDM), temps_ecran_decompte, temps_ecran_minuit,
+#    temps_ecran_activation.
+
+rest_command:
+  # Commande MDM vers NanoMDM (LXC 123 « mdm ») — voir RtxTools docs/services.md, section MDM local
+  # Variables : udid, request_type (EnableLostMode, DisableLostMode, InstallProfile…), message (optionnel),
+  # extra (optionnel, XML brut ajouté dans Command : <key>Payload</key><data>…</data>, <key>Identifier</key>…)
+  nanomdm_commande:
+    url: "http://192.168.10.34:9000/v1/enqueue/{{ udid }}"
+    method: put
+    username: nanomdm
+    password: !secret nanomdm_api_key
+    content_type: "application/xml"
+    timeout: 15
+    payload: >-
+      <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Command</key><dict><key>RequestType</key><string>{{ request_type }}</string>{% if message is defined and message %}<key>Message</key><string>{{ message | e }}</string><key>Footnote</key><string>MDM Maison</string>{% endif %}{% if extra is defined and extra %}{{ extra }}{% endif %}</dict><key>CommandUUID</key><string>ha-{{ now().timestamp() | int }}-{{ range(10000, 99999) | random }}</string></dict></plist>
+
+input_boolean:
   mdm_ipad_cyril_verrouille:
     name: "iPad Cyril verrouillé (MDM)"
     icon: mdi:cellphone-lock
@@ -15,6 +39,9 @@
   temps_ecran_ipad_cyril_session:
     name: "Session iPad Cyril"
     icon: mdi:play-circle
+  mdm_ipad_cyril_reduit:
+    name: "iPad Cyril en mode réduit (MDM)"
+    icon: mdi:apps-box
 
 input_number:
   # Quotas communs à tous les enfants (minutes). Le week-end est un seul pot samedi + dimanche.
