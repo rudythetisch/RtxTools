@@ -14,7 +14,7 @@ Les appareils coupés gardent l'accès au LAN (AirPlay, HomeKit, médias locaux)
 | iPhone Xs | Tristan | 192.168.10.97 | 0a:2c:db:47:c7:94 (privée, « Fixe ») | `switch.internet_iphone_tristan` |
 | iPhone 14 Pro | Elias | 192.168.10.99 | de:f0:14:39:bf:cd (privée, « Fixe ») | `switch.internet_iphone_elias` |
 
-**Ajouter un appareil** : réservation DHCP dans pfSense, puis un helper template switch dans HA (même modèle que les autres, avec l'IP), puis un bouton sur le dashboard. Aucun YAML à modifier.
+**Ajouter un appareil** : réservation DHCP dans pfSense, puis un helper template switch dans HA (même modèle que les autres, avec l'IP), puis une carte dans la vue « Contrôle parental » du dashboard. Aucun YAML à modifier.
 
 ### Limites
 
@@ -41,8 +41,8 @@ Dashboard HA (Accueil) → switch.internet_<appareil>   (helpers template, cré�
 ## Dashboard
 
 - **Accueil → Actions rapides → « Apple TV »** : bascule Internet de l'Apple TV.
-- **Accueil → carte « Temps d'écran »** (compacte) : une tuile par appareil (Apple TV, iPhone Elias, iPhone Tristan, iPad Cyril, Switch). Elle affiche l'état : vert = Internet OK, violet = minuteur en cours avec « ⏱ jusqu'à HH:MM », rouge = coupé. Toucher une tuile ouvre la sous-vue. En bas : « Tout couper », « Tout rétablir », « Minuteurs ».
-- **Sous-vue `/lovelace/temps-ecran`** : une carte par appareil. Toucher la tuile bascule Internet (avec confirmation). Les puces 10 min / 15 min / 30 min / 1 h / 1 h 30 / 2 h lancent un minuteur, « Couper » coupe tout de suite.
+- **Accueil → tuile « Contrôle parental »** : résumé (vert/violet = Internet OK partout, rouge = au moins un appareil coupé). Toucher ouvre la vue.
+- **Vue `/lovelace/controle-parental`** (depuis le 2026-11-28, remplace la carte compacte et la sous-vue `temps-ecran`) : carte « Réglages généraux » (« Tout couper », « Tout rétablir », mode sessions, quotas) puis une carte par appareil. Puce « Couper / Rétablir Internet » (avec confirmation) ; minuteurs 30 min / 1 h / 2 h pour les appareils sans MDM (iPhones, Apple TV, Switch). L'iPad de Cyril est piloté par sessions (voir [[network/mdm-local]]). YAML : [scripts/home-assistant/dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml).
 - « Tout couper » / « Tout rétablir » appellent directement `script.internet_appareil` avec les 5 IP : un seul PATCH + apply pour tous (~17 s pour couper, ~1 s pour rétablir). Les tuiles, elles, passent par les switches, un appareil à la fois.
 - Pourquoi pas des appels en parallèle : le PATCH remplace toute la liste de l'alias. Deux scripts lancés en même temps liraient la même liste de départ et le second écraserait le premier. D'où le mode `queued` et le passage groupé pour « Tout ».
 
@@ -57,7 +57,7 @@ Dashboard HA (Accueil) → switch.internet_<appareil>   (helpers template, cré�
 
 ## Minuteur (temps d'écran Apple TV)
 
-Mêmes boutons que les autres appareils, dans la sous-vue « Temps d'écran ». L'Apple TV garde ses propres automations, à cause des alertes sur la TV LG :
+Mêmes boutons que les autres appareils, dans la vue « Contrôle parental ». L'Apple TV garde ses propres automations, à cause des alertes sur la TV LG :
 
 - `script.appletv_minuteur` (champ `minutes`) : ouvre Internet si c'est coupé, puis lance `timer.temps_ecran_apple_tv` (`restore: true`, survit à un redémarrage de HA). Relancer une durée remplace la précédente.
 - Automation `appletv_avertissement_5min` : déclenchée au démarrage du minuteur, attend jusqu'à 5 min de la fin, puis affiche une alerte « Plus que 5 minutes ! » sur la TV LG. On utilise une attente plutôt qu'un trigger template `now()`, qui n'est réévalué qu'une fois par minute.
