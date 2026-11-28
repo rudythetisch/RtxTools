@@ -77,6 +77,7 @@ Accueil → tuile « Contrôle parental » (résumé : appareils coupés, iPad v
 
 - **Carte « Réglages généraux »** : « Tout couper » / « Tout rétablir » (Internet, 5 appareils), interrupteur « Mode sessions », quotas par jour.
 - **Carte iPad Cyril** : état (« 🔒 Verrouillé », « ▶ Session » ou « ⏸ Mode réduit », temps restant, Internet). Ligne 1 : « Session » / « Fin de session », « +15 », « +30 », « +60 ». Ligne 2 : « Verrouiller » / « Débloquer » (mode Perdu immédiat), « Couper Internet » / « Rétablir Internet ». Pas de minuteur : les sessions le remplacent.
+- **Carte « 🙋 Demande de temps en attente »** (orange, sous la carte iPad, visible seulement si `input_text.temps_ecran_ipad_cyril_demande` n'est pas vide) : secours si la notification a disparu. « +15 min », « +30 min », « +1 h », « Refuser », ou une autre durée (`input_number.temps_ecran_demande_autre`) puis « Donner » ; tout passe par `script.temps_ecran_repondre_demande`.
 - **Cartes iPhone Elias, iPhone Tristan, Apple TV, Switch** : état Internet (« ⏱ jusqu'à HH:MM » si minuteur), minuteurs 30 min / 1 h / 2 h et « Couper / Rétablir Internet ». Les iPhones perdront leurs minuteurs quand ils passeront au MDM, comme l'iPad.
 
 ### Temps d'écran par sessions

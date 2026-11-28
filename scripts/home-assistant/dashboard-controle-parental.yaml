@@ -149,6 +149,92 @@ cards:
         action: more-info
   card_mod:
     style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_text.temps_ecran_ipad_cyril_demande
+    state_not: ''
+  - condition: state
+    entity: input_text.temps_ecran_ipad_cyril_demande
+    state_not: unknown
+  - condition: state
+    entity: input_text.temps_ecran_ipad_cyril_demande
+    state_not: unavailable
+  card:
+    type: custom:vertical-stack-in-card
+    cards:
+    - type: custom:mushroom-template-card
+      primary: 🙋 Demande de temps en attente
+      secondary: Cyril demande du temps ({{ states('input_text.temps_ecran_ipad_cyril_demande') }})
+      icon: mdi:hand-wave
+      icon_color: orange
+      multiline_secondary: true
+      tap_action:
+        action: none
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; }'
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        icon: mdi:timer-plus-outline
+        content: +15 min
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: ipad_cyril
+            choix: M15
+      - type: template
+        icon: mdi:timer-plus-outline
+        content: +30 min
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: ipad_cyril
+            choix: M30
+      - type: template
+        icon: mdi:timer-plus-outline
+        content: +1 h
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: ipad_cyril
+            choix: M60
+      - type: template
+        icon: mdi:close-circle-outline
+        content: Refuser
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: ipad_cyril
+            choix: NON
+        icon_color: red
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.temps_ecran_demande_autre
+        name: Autre durée (min)
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; }'
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        icon: mdi:check-circle-outline
+        content: Donner
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: ipad_cyril
+            choix: AUTRE
+        icon_color: green
+    card_mod:
+      style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.10); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
 - type: custom:vertical-stack-in-card
   cards:
   - type: custom:mushroom-template-card
