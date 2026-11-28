@@ -485,7 +485,7 @@ Mis en place le 2026-11-28 (partie serveur et réseau). But : pouvoir verrouille
 |---------|--------|
 | LXC | 123 `mdm`, Debian 12, 1 cœur / 1 Go / swap 512 Mo, disque 8 Go (local-lvm), non privilégié, `nesting=1,keyctl=1`, `onboot`, `vmbr1` |
 | IP | 192.168.10.34/24 statique (hors plage DHCP .200–.250), passerelle .1, DNS AdGuard .12. SSH root par clé du Mac mini |
-| Stack | Docker (get.docker.com) dans `/opt/mdm-pilote` : `mdm-scep` (scepserver MicroMDM compilé depuis les sources, port 8080, certificats appareils valables 10 ans) + `mdm-nanomdm` (`ghcr.io/micromdm/nanomdm:latest`, port 9000, stockage `filekv`) |
+| Stack | Docker (get.docker.com) dans `/opt/mdm-pilote` : `mdm-scep` (scepserver MicroMDM compilé depuis les sources, port 8080, certificats appareils valables 10 ans) + `mdm-nanomdm` (`ghcr.io/micromdm/nanomdm:0.9.0`, version épinglée le 2026-11-28, port 9000, stockage `filekv`) |
 | CA | CA SCEP « MDM Maison CA » (20 ans) créée par `init.sh` dans `data/scep-depot/` |
 | Secrets | `/opt/mdm-pilote/.env` (chmod 600) : `SCEP_CHALLENGE`, `NANOMDM_API_KEY`. Jamais dans git. `PUSH_TOPIC` vide tant que le certificat push n'est pas chargé |
 | NPM | proxy host 47 `mdm.tixhon.be` → `http://192.168.10.34:9000`, custom location `/scep` → `:8080`, cert wildcard, `ssl_forced=false`, http2, block exploits, advanced `location /v1/ { return 403; }` (l'API NanoMDM n'est joignable qu'en LAN direct sur `192.168.10.34:9000`) |
@@ -499,4 +499,4 @@ Copie du kit (sans secrets) dans le dépôt : `scripts/mdm-pilote/`. Commandes u
 
 **⚠️ TLS sur l'iPad 5** : le wildcard `*.tixhon.be` chaîne en ECDSA (ISRG Root X2), rejeté silencieusement par iOS < 16. L'iPad 5 doit être en iOS 16.x (son maximum est 16.7) ; vérifier en ouvrant `https://mdm.tixhon.be/scep?operation=GetCACaps` dans Safari sur l'iPad avant l'inscription.
 
-**Reste à faire** : certificat push Apple (CSR signé via mdmcert.download ou équivalent, puis portail Apple Push Certificates, upload sur `/v1/pushcert`, renseigner `PUSH_TOPIC`), profil d'inscription (SCEP + `SignMessage=true`), inscription de l'iPad, épingler la version de l'image NanoMDM, intégration Home Assistant. Ajouter les autres appareils dans l'alias `ENFANTS_MDM` au fur et à mesure.
+**Reste à faire** : certificat push Apple (CSR signé via mdmcert.download ou équivalent, puis portail Apple Push Certificates, upload sur `/v1/pushcert`, renseigner `PUSH_TOPIC`), profil d'inscription (SCEP + `SignMessage=true`), inscription de l'iPad, intégration Home Assistant. Ajouter les autres appareils dans l'alias `ENFANTS_MDM` au fur et à mesure.
