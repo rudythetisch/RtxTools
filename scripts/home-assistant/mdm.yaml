@@ -68,7 +68,7 @@ input_text:
 
 input_number:
   # Durée « Autre » pour répondre à une demande de temps depuis le dashboard
-  temps_ecran_demande_autre: {name: "Demande de temps : autre durée", min: 5, max: 480, step: 5, unit_of_measurement: min, mode: box, icon: mdi:timer-plus-outline}
+  temps_ecran_demande_autre: {name: "Demande de temps : autre durée", min: 1, max: 480, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus-outline}
   # Quotas communs à tous les enfants (minutes). Le week-end est un seul pot samedi + dimanche.
   temps_ecran_quota_lundi: {name: "Quota lundi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
   temps_ecran_quota_mardi: {name: "Quota mardi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
