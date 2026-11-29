@@ -101,8 +101,15 @@ Une session lancée puis oubliée (iPad posé, écran éteint) consommait tout l
 - **Pas de durée max par session** : un plafond d'1 h a été essayé puis retiré le même jour à la demande de Rudy (coupure sèche d'une partie en cours, inutile avec le quota).
 - **Mesure du seuil (29/11, iPad verrouillé, mode réduit)** : 1 seul état pf (APNs, `17.x:5223`), variation du total de −9,6 Ko à +0,5 Ko par minute (les baisses = états qui se ferment, comptées 0). Au déverrouillage par une session : ~+82 Ko la première minute. Seuil retenu : 20 Ko/min, soit 40× le bruit de fond au repos ; toute navigation, vidéo ou jeu en ligne le dépasse largement. Mesure en usage réel à faire quand Cyril utilise l'iPad (graphe de `sensor.ipad_cyril_trafic_pf`), pour ajuster si besoin.
 - **Limites** : un jeu ou une app **hors ligne** ne génère pas de trafic → session arrêtée après 10 min (relancer la session, ou monter le délai). Une vidéo en pause aussi. L'iPad en 4G n'est pas vu par pfSense (sans objet pour l'iPad Wi-Fi). Si pfSense ne répond pas, la minute n'est pas comptée comme inactive.
-- **Coupure = fermeture du jeu** : à l'arrêt d'une session (inactivité ou quota à 0), le mode réduit retire l'app et iOS la ferme ; la partie non sauvegardée est perdue. L'avertissement « 5 min » ne s'affiche que sur la page « Mon temps » et sur l'iPhone de Rudy : pas de notification par-dessus un jeu tant qu'il n'y a pas d'app HA (ou de notifications web) sur l'iPad.
+- **Coupure = fermeture du jeu** : à l'arrêt d'une session (inactivité ou quota à 0), le mode réduit retire l'app et iOS la ferme ; la partie non sauvegardée est perdue. L'avertissement « Plus que 5 minutes ! » arrive en notification sur l'iPad (app HA connectée avec le compte de Cyril, voir ci-dessous), en plus de la page « Mon temps » et de l'iPhone de Rudy.
 - **Test (29/11, délai réduit à 2 min puis restauré)** : arrêt après 3 min (1re minute active : trafic du déverrouillage), retour en mode réduit, notification envoyée.
+
+### Comptes HA des enfants (2026-11-29)
+
+- Comptes créés par Rudy : Cyril (`ctixhon`), Tristan (`ttixhon`), Elias (`etixhon`), non administrateurs, connexion limitée au réseau local. Mots de passe dans Vaultwarden.
+- L'app HA de l'iPad (restaurée par iCloud) est connectée avec `ctixhon` : appareil « iPad de Cyril », service `notify.mobile_app_ipad_de_cyril` (utilisé par `temps_ecran_decompte` et les automations des minuteurs Internet). L'ancienne inscription « iPad de Rudy » (`notify.mobile_app_ipad_gen_5`, compte admin de Rudy) a été supprimée.
+- Les vues des tableaux de bord « RTX Dashboard » et « Maison Pontillas » ont `visible` limité à Rudy et Céline : un enfant connecté ne voit que « Mon temps d'écran » (`/temps-cyril`). Ce n'est pas une permission stricte (HA n'en a pas par entité), mais il ne voit ni le contrôle parental ni la maison. Sauvegarde de l'ancienne config : `~/Documents/ha-lovelace-backup-20261129.json` sur le Mac mini.
+- Pour un nouvel enfant : connecter l'app HA de son appareil avec son compte, puis remplacer le service `notify.mobile_app_…` dans la table `cible` de `temps_ecran_decompte`.
 
 ### Entités et scripts HA
 
