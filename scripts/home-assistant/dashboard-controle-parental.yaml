@@ -51,11 +51,9 @@ cards:
     - entity: input_boolean.temps_ecran_actif
       name: Mode sessions (mode réduit hors session)
     - type: section
-      label: Garde-fous des sessions (0 = désactivé)
+      label: Arrêt sur inactivité (0 = désactivé)
     - entity: input_number.temps_ecran_inactivite_min
       name: Arrêt après inactivité (min)
-    - entity: input_number.temps_ecran_plafond_session_min
-      name: Durée max d'une session (min)
     - entity: input_number.temps_ecran_seuil_activite_ko
       name: Seuil d'activité réseau (Ko/min)
     - type: section

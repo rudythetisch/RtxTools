@@ -15,7 +15,7 @@
 #    mdm_evenements (webhook NanoMDM), temps_ecran_decompte, temps_ecran_minuit,
 #    temps_ecran_activation, temps_ecran_portail_basculer (webhook du portail), temps_ecran_portail_etat,
 #    temps_ecran_portail_demande (demande de temps, YAML dans temps-ecran-demande.yaml),
-#    temps_ecran_garde_fous (arrêt sur inactivité réseau / durée max d'une session).
+#    temps_ecran_garde_fous (arrêt sur inactivité réseau).
 #    Le bloc rest: (trafic pf de l'iPad) va dans la liste rest: existante de configuration.yaml.
 
 rest_command:
@@ -39,7 +39,7 @@ rest_command:
       X-Cle: !secret portail_cle_ha
     content_type: "application/json"
     timeout: 10
-    payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}", "inactivite": {{ states("input_number.temps_ecran_inactivite_min") | float(0) | int }}, "plafond": {{ states("input_number.temps_ecran_plafond_session_min") | float(0) | int }}}'
+    payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}", "inactivite": {{ states("input_number.temps_ecran_inactivite_min") | float(0) | int }}}'
   # Réponse du parent à une demande de temps (statut accordee|refusee) — voir temps-ecran-demande.yaml
   portail_reponse:
     url: "http://192.168.10.34:8082/reponse"
@@ -90,10 +90,9 @@ input_text:
 input_number:
   # Durée « Autre » pour répondre à une demande de temps depuis le dashboard
   temps_ecran_demande_autre: {name: "Demande de temps : autre durée", min: 1, max: 480, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus-outline}
-  # Garde-fous des sessions (0 = désactivé) : arrêt après N min sans activité réseau, durée max d'une session,
+  # Garde-fou des sessions (0 = désactivé) : arrêt après N min sans activité réseau,
   # seuil d'activité (Ko par minute, mesuré via pfSense) — automation temps_ecran_garde_fous
   temps_ecran_inactivite_min: {name: "Arrêt après inactivité", min: 0, max: 60, step: 1, unit_of_measurement: min, mode: box, icon: mdi:sleep}
-  temps_ecran_plafond_session_min: {name: "Durée max d'une session", min: 0, max: 480, step: 5, unit_of_measurement: min, mode: box, icon: mdi:timer-stop}
   temps_ecran_seuil_activite_ko: {name: "Seuil d'activité réseau", min: 1, max: 10000, step: 1, unit_of_measurement: "Ko/min", mode: box, icon: mdi:speedometer-slow}
   temps_ecran_ipad_cyril_session_min: {name: "iPad Cyril : durée de la session", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-play}
   temps_ecran_ipad_cyril_inactif_min: {name: "iPad Cyril : minutes sans activité", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:sleep}
