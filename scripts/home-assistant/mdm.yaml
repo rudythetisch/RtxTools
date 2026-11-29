@@ -14,7 +14,9 @@
 #    variable profil_b64), script.temps_ecran_session / _basculer / _ajouter, automations
 #    mdm_evenements (webhook NanoMDM), temps_ecran_decompte, temps_ecran_minuit,
 #    temps_ecran_activation, temps_ecran_portail_basculer (webhook du portail), temps_ecran_portail_etat,
-#    temps_ecran_portail_demande (demande de temps, YAML dans temps-ecran-demande.yaml).
+#    temps_ecran_portail_demande (demande de temps, YAML dans temps-ecran-demande.yaml),
+#    temps_ecran_garde_fous (arrêt sur inactivité réseau).
+#    Le bloc rest: (trafic pf de l'iPad) va dans la liste rest: existante de configuration.yaml.
 
 rest_command:
   # Commande MDM vers NanoMDM (LXC 123 « mdm ») — voir RtxTools docs/services.md, section MDM local
@@ -37,7 +39,7 @@ rest_command:
       X-Cle: !secret portail_cle_ha
     content_type: "application/json"
     timeout: 10
-    payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}"}'
+    payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}", "inactivite": {{ states("input_number.temps_ecran_inactivite_min") | float(0) | int }}}'
   # Réponse du parent à une demande de temps (statut accordee|refusee) — voir temps-ecran-demande.yaml
   portail_reponse:
     url: "http://192.168.10.34:8082/reponse"
@@ -47,6 +49,25 @@ rest_command:
     content_type: "application/json"
     timeout: 10
     payload: '{"appareil": "{{ appareil }}", "statut": "{{ statut }}", "minutes": {{ minutes | int(0) }}}'
+
+rest:
+  # Activité réseau de l'iPad de Cyril : total des octets des états pf dont il est la source.
+  # Lu chaque minute pendant une session par l'automation temps_ecran_garde_fous (arrêt sur inactivité).
+  # Voir RtxTools docs/network/mdm-local.md
+  - resource: "https://pfsense.tixhon.be/api/v2/firewall/states?limit=0&source__startswith=192.168.10.96:"
+    authentication: basic
+    username: !secret pfsense_ha_user
+    password: !secret pfsense_ha_password
+    scan_interval: 300
+    timeout: 20
+    sensor:
+      - name: "iPad Cyril trafic pf"
+        unique_id: pfsense_trafic_ipad_cyril
+        icon: mdi:lan-connect
+        unit_of_measurement: B
+        value_template: "{{ value_json.data | map(attribute='bytes_total') | map('int', 0) | sum }}"
+        json_attributes_path: "$"
+        json_attributes: [code]
 
 input_boolean:
   mdm_ipad_cyril_verrouille:
@@ -69,6 +90,13 @@ input_text:
 input_number:
   # Durée « Autre » pour répondre à une demande de temps depuis le dashboard
   temps_ecran_demande_autre: {name: "Demande de temps : autre durée", min: 1, max: 480, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus-outline}
+  # Garde-fou des sessions (0 = désactivé) : arrêt après N min sans activité réseau,
+  # seuil d'activité (Ko par minute, mesuré via pfSense) — automation temps_ecran_garde_fous
+  temps_ecran_inactivite_min: {name: "Arrêt après inactivité", min: 0, max: 60, step: 1, unit_of_measurement: min, mode: box, icon: mdi:sleep}
+  temps_ecran_seuil_activite_ko: {name: "Seuil d'activité réseau", min: 1, max: 10000, step: 1, unit_of_measurement: "Ko/min", mode: box, icon: mdi:speedometer-slow}
+  temps_ecran_ipad_cyril_session_min: {name: "iPad Cyril : durée de la session", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-play}
+  temps_ecran_ipad_cyril_inactif_min: {name: "iPad Cyril : minutes sans activité", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:sleep}
+  temps_ecran_ipad_cyril_trafic_prec: {name: "iPad Cyril : trafic précédent", min: 0, max: 1000000000000, step: 1, unit_of_measurement: B, mode: box, icon: mdi:lan-connect}
   # Quotas communs à tous les enfants (minutes). Le week-end est un seul pot samedi + dimanche.
   temps_ecran_quota_lundi: {name: "Quota lundi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
   temps_ecran_quota_mardi: {name: "Quota mardi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
