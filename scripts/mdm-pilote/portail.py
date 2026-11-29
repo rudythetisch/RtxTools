@@ -88,6 +88,14 @@ def page(app):
     if e and not actif and not ses:
         texte = "Pas de limite en ce moment."
     maj = time.strftime("Mis à jour à %H:%M", time.localtime(e["ts"])) if e.get("ts") else ""
+    regles = []  # rappel discret des garde-fous (réglables dans HA)
+    if e and actif:
+        ina, pla = int(e.get("inactivite") or 0), int(e.get("plafond") or 0)
+        if ina: regles.append(f"la session s'arrête après {ina} min sans activité")
+        if pla: regles.append(f"{pla // 60} h maximum par session" if pla % 60 == 0 else f"{pla} min maximum par session")
+    if regles:
+        r1 = regles[0][0].upper() + regles[0][1:]
+        maj = html.escape(" · ".join([r1] + regles[1:]) + ".") + ("<br>" + maj if maj else "")
     return PAGE.format(nom=html.escape(APPAREILS[app]), restant=f"{r // 60} h {r % 60:02d}", texte=texte,
                        libelle=lib, dis=dis, app=app, k=TOKEN, maj=maj, demande=bloc_demande(app, bool(e) and actif),
                        couleur=("#e65100" if r <= 5 else "#7b3fe4") if ses else ("#c62828" if r <= 0 else "#2e7d32"),
@@ -111,7 +119,8 @@ class H(http.server.BaseHTTPRequestHandler):
             if not hmac.compare_digest(self.headers.get("X-Cle", ""), CLE): return self._send(403, b"refus")
             d = json.loads(data or b"{}"); app = d.get("appareil")
             if app in APPAREILS:
-                etat[app] = {"restant": d.get("restant"), "session": d.get("session"), "actif": d.get("actif"), "ts": time.time()}
+                etat[app] = {"restant": d.get("restant"), "session": d.get("session"), "actif": d.get("actif"),
+                            "inactivite": d.get("inactivite"), "plafond": d.get("plafond"), "ts": time.time()}
                 ETAT_F.write_text(json.dumps(etat))
             return self._send(200, b"ok", "text/plain")
         if u.path == "/reponse":

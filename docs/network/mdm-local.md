@@ -90,6 +90,18 @@ Accueil → tuile « Contrôle parental » (résumé : appareils coupés, iPad v
 - Quotas communs : lundi 1 h 30, mardi 0, mercredi 2 h 30, jeudi 1 h 30, vendredi 0, **week-end 4 h partagées** samedi + dimanche.
 - Temps ajouté (+15/+30/+60) : valable le jour même (le week-end entier le samedi/dimanche).
 - Remise à zéro (utilisé + ajouté) chaque nuit à 00:00, sauf dans la nuit de samedi à dimanche.
+
+### Garde-fous contre les sessions oubliées (2026-11-29)
+
+Une session lancée puis oubliée (iPad posé, écran éteint) consommait tout le quota. Automation `temps_ecran_garde_fous`, chaque minute (à :30) pendant une session, mode sessions actif :
+
+- **Arrêt sur inactivité** : HA lit le trafic de l'iPad dans pfSense (`sensor.ipad_cyril_trafic_pf` = somme des `bytes_total` des états pf dont l'iPad est la source, rest sensor avec le compte `ha-appletv`, forcé à jour chaque minute). Si l'augmentation reste sous le **seuil (20 Ko/min)** pendant **10 min** consécutives : arrêt comme le bouton Arrêter (mode réduit, temps restant conservé) + notification à Rudy « Session de Cyril arrêtée (inactivité) ».
+- **Durée max** : arrêt après **1 h** de session, même traitement, notification « Session de Cyril arrêtée (1 h max) ». Pour continuer, relancer une session.
+- **Réglages** (carte Réglages généraux du dashboard Contrôle parental, 0 = désactivé) : `input_number.temps_ecran_inactivite_min` (10), `input_number.temps_ecran_plafond_session_min` (60), `input_number.temps_ecran_seuil_activite_ko` (20). Compteurs : `input_number.temps_ecran_ipad_cyril_{session_min,inactif_min,trafic_prec}` (remis à zéro au début de chaque session).
+- **Page « Mon temps »** : ligne discrète « La session s'arrête après 10 min sans activité · 1 h maximum par session. » (valeurs poussées par HA dans `rest_command.portail_etat`).
+- **Mesure du seuil (29/11, iPad verrouillé, mode réduit)** : 1 seul état pf (APNs, `17.x:5223`), variation du total de −9,6 Ko à +0,5 Ko par minute (les baisses = états qui se ferment, comptées 0). Au déverrouillage par une session : ~+82 Ko la première minute. Seuil retenu : 20 Ko/min, soit 40× le bruit de fond au repos ; toute navigation, vidéo ou jeu en ligne le dépasse largement. Mesure en usage réel à faire quand Cyril utilise l'iPad (graphe de `sensor.ipad_cyril_trafic_pf`), pour ajuster si besoin.
+- **Limites** : un jeu ou une app **hors ligne** ne génère pas de trafic → session arrêtée après 10 min (relancer la session, ou monter le délai). Une vidéo en pause aussi. L'iPad en 4G n'est pas vu par pfSense (sans objet pour l'iPad Wi-Fi). Si pfSense ne répond pas, la minute n'est pas comptée comme inactive.
+- **Tests (29/11, seuils réduits à 2 min puis restaurés)** : inactivité → arrêt après 3 min (1re minute active : trafic du déverrouillage), retour en mode réduit ; durée max 2 min → arrêt après 2 min. Les deux notifications envoyées.
 - Mode sessions **OFF** : sessions terminées, mode réduit et mode Perdu retirés.
 
 ### Entités et scripts HA
@@ -105,6 +117,7 @@ Accueil → tuile « Contrôle parental » (résumé : appareils coupés, iPad v
 | `input_number.temps_ecran_quota_{lundi…vendredi,weekend}`, `input_number.temps_ecran_<appareil>_{utilise,bonus}` | Quotas et compteurs (minutes) |
 | `sensor.temps_d_ecran_quota_du_jour`, `sensor.<appareil>_temps_restant` | Calculés |
 | Automations `temps_ecran_decompte`, `temps_ecran_minuit`, `temps_ecran_activation` | Décompte chaque minute, remise à zéro, activation |
+| Automation `temps_ecran_garde_fous`, `sensor.ipad_cyril_trafic_pf` | Arrêt sur inactivité réseau et durée max d'une session |
 | Automations `temps_ecran_portail_basculer` (webhook du portail, LAN) et `temps_ecran_portail_etat` (pousse restant/session/actif via `rest_command.portail_etat` à chaque changement, au démarrage, toutes les 5 min) | Icône « Mon temps » |
 | Automation `temps_ecran_portail_demande` (webhook du portail, LAN) + `rest_command.portail_reponse` | Demande de temps → notification actionnable → temps ajouté, réponse affichée sur la page |
 | Automation `mdm_evenements` (webhook, LAN, POST) | `mdm.CheckOut` → notification + coupure Internet ; commande HA refusée → notification |
@@ -178,3 +191,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 
 - 2026-11-28 : LXC 123, NanoMDM + SCEP, NPM, alias et règle APNs pfSense. Certificat push. Supervision et inscription de l'iPad de Cyril, tests mode Perdu (aussi Internet coupé). Intégration HA (mode Perdu, webhook, dashboard). Restrictions de base (27 apps Apple masquées, effacement et profils interdits). Temps d'écran par sessions (quota journalier, +temps, mode réduit hors session), activé par l'interrupteur général. Test quota → 0 → mode réduit réussi. Icône « Mon temps » (portail LAN) et tableau de bord HA « Mon temps d'écran ». ⚠️ L'app HA de l'iPad est connectée avec le compte admin de Rudy : créer un compte Cyril non admin (à faire par Rudy). Réservation DHCP .96 corrigée (nouvelle MAC) et bail Kea supprimé.
 - 2026-11-28 : demande de temps depuis l'icône « Mon temps » (RtxTools #12) : code et doc, déploiement à faire.
+- 2026-11-29 : garde-fous des sessions (arrêt après 10 min sans activité réseau mesurée via pfSense, durée max 1 h), réglables dans HA, rappel sur la page « Mon temps ».
