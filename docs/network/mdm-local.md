@@ -61,6 +61,7 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 | `make-restrictions.py` | Génère `profiles/restrictions-base.mobileconfig` (apps masquées + protections) et `profiles/restrictions-reduit.mobileconfig` (mode réduit) |
 | `mdmcmd.py` | Envoie une commande JSON à un UDID et affiche la réponse de l'appareil |
 | `portail.py` (service systemd `mdm-portail`, port 8082) | Page « Mon temps » ouverte par l'icône : `GET /<appareil>?k=<PORTAIL_URL_TOKEN>`, bouton → webhook HA `HA_WEBHOOK_BASCULER`, HA pousse l'état sur `POST /etat` (en-tête `X-Cle`). Demande de temps : `POST /<appareil>/demander`, réponse de HA sur `POST /reponse`. Aucun jeton HA stocké. État dans `data/portail-etat.json`, demandes dans `data/portail-demandes.json` |
+| `reconcilier.py` (timer systemd `mdm-reconcilier`, toutes les 5 min) | Vérifie que le profil mode réduit est présent sur l'appareil si et seulement si le mode sessions est actif sans session en cours (état poussé par HA dans `data/portail-etat.json`), via `ProfileList`, et corrige (Install/Remove). Retire de la file NanoMDM les Install/RemoveProfile refusés `NotNow` (appareil verrouillé) pour éviter un rejeu tardif au mauvais moment |
 | `make-webclip.py <appareil>` | Génère `profiles/webclip-<appareil>.mobileconfig` (icône « Mon temps », `IsRemovable` false, plein écran, icône PNG générée) |
 
 ### Appareils
@@ -192,6 +193,7 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - **Code « Temps d'écran »** demandé après restauration : réglage du compte de l'enfant (Partage familial), modifiable depuis l'iPhone du parent.
 - **Profil non signé (« Non vérifié »)** : normal, sans impact.
 - **Infuse** exige iOS 18 : impossible sur l'iPad 5 (iOS 16.7).
+- **Mode réduit absent alors que HA le croit actif (incident du 2026-11-29)** : une commande `InstallProfile` envoyée pendant que l'iPad est verrouillé reçoit `NotNow` ; NanoMDM la garde en file (`.queueitem.next`) mais l'iPad ne l'a pas reprise (encore `NotNow` 1 h plus tard). HA, lui, marque `input_boolean.mdm_<appareil>_reduit` à on dès que NanoMDM accepte la commande (sans attendre l'appareil). Résultat : iPad sans mode réduit hors session. Correctif : `reconcilier.py` toutes les 5 min. Vérifier à la main : `mdmcmd.py <UDID> '{"RequestType":"ProfileList"}'` (le rapport complet est dans le dernier `.queueitem.report` du dossier de file). L'API NanoMDM 0.9 n'a pas de suppression de file : on retire les fichiers `<udid>.<uuid>.queueitem.*`.
 - **Templates HA** : `range()` limité à 100 000 valeurs (bac à sable), et les données `perform-action` des puces Mushroom ne sont pas rendues comme templates (d'où `script.temps_ecran_basculer`).
 
 ## Historique
@@ -199,3 +201,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - 2026-11-28 : LXC 123, NanoMDM + SCEP, NPM, alias et règle APNs pfSense. Certificat push. Supervision et inscription de l'iPad de Cyril, tests mode Perdu (aussi Internet coupé). Intégration HA (mode Perdu, webhook, dashboard). Restrictions de base (27 apps Apple masquées, effacement et profils interdits). Temps d'écran par sessions (quota journalier, +temps, mode réduit hors session), activé par l'interrupteur général. Test quota → 0 → mode réduit réussi. Icône « Mon temps » (portail LAN) et tableau de bord HA « Mon temps d'écran ». ⚠️ L'app HA de l'iPad est connectée avec le compte admin de Rudy : créer un compte Cyril non admin (à faire par Rudy). Réservation DHCP .96 corrigée (nouvelle MAC) et bail Kea supprimé.
 - 2026-11-28 : demande de temps depuis l'icône « Mon temps » (RtxTools #12) : code et doc, déploiement à faire.
 - 2026-11-29 : arrêt des sessions après 10 min sans activité réseau (mesurée via pfSense), réglable dans HA, rappel sur la page « Mon temps ». Durée max 1 h essayée puis retirée.
+- 2026-11-29 : incident mode réduit absent hors session (InstallProfile `NotNow` sur iPad verrouillé à la fin du test de l'arrêt sur inactivité), profil réinstallé, vérification périodique `reconcilier.py` (toutes les 5 min).
