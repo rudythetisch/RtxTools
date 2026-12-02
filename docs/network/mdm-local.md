@@ -162,9 +162,20 @@ cd /opt/mdm-pilote
 ### Déployer la demande de temps (RtxTools #12)
 
 1. HA : ajouter `rest_command.portail_reponse` (voir [mdm.yaml](../../scripts/home-assistant/mdm.yaml)), recharger les Commandes REST.
-2. HA : créer l'automation de [temps-ecran-demande.yaml](../../scripts/home-assistant/temps-ecran-demande.yaml) avec un `webhook_id` aléatoire et le bon service `notify_parent`.
+2. HA : créer l'automation de [temps-ecran-demande.yaml](../../scripts/home-assistant/temps-ecran-demande.yaml) avec un `webhook_id` aléatoire et les bons services dans la liste `parents`.
 3. LXC 123 : copier `portail.py` dans `/opt/mdm-pilote`, ajouter `HA_WEBHOOK_DEMANDE=http://192.168.10.10:8123/api/webhook/<id>` au `.env`, `systemctl restart mdm-portail`.
 4. Test : depuis l'icône, « Demander du temps » → notification → « +30 min » (puis une autre fois « Autre durée… ») → le temps restant augmente et la page affiche « Demande acceptée ».
+
+### Notifier aussi Céline (Android Samsung, 2026-12-02)
+
+La demande de temps part vers tous les téléphones de la liste `parents` de l'automation `temps_ecran_portail_demande` (`{service, os}`). Le premier parent qui répond l'emporte ; la notification est ensuite retirée chez l'autre (`clear_notification` avec le tag de la demande). Sur Android, la notification n'a que 3 boutons (**+30 min**, **Autre durée…** avec saisie des minutes, **Refuser**) ; un appui simple ouvre la vue Contrôle parental (carte « Demande en attente », avec +15 / +1 h).
+
+1. Samsung de Céline : installer **Home Assistant** (Play Store), se connecter à `https://hass.tixhon.be` avec le compte HA de Céline, autoriser les notifications. Optionnel : exclure l'app de l'optimisation de batterie (Paramètres → Applications → Home Assistant → Batterie → Non restreinte), sinon Samsung peut retarder les notifications.
+2. Le service apparaît sous la forme `notify.mobile_app_<nom_de_l_appareil>` (nom donné dans l'app, minuscules, sans accents, espaces → `_`). Le vérifier dans Outils de développement → Actions en tapant « mobile_app ».
+3. Dans l'automation, remplacer `notify.mobile_app_galaxy_de_celine` (valeur provisoire) par ce service, garder `os: android`, enregistrer.
+4. Test : « Demander du temps » sur l'iPad → notification sur les deux téléphones → répondre sur l'un, elle disparaît sur l'autre.
+
+Les autres notifications « à Rudy » (plus que 5 min, fin de session) restent sur le seul iPhone de Rudy.
 
 ### Renouveler le certificat push (avant le 2027-11-28)
 
@@ -202,3 +213,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - 2026-11-28 : demande de temps depuis l'icône « Mon temps » (RtxTools #12) : code et doc, déploiement à faire.
 - 2026-11-29 : arrêt des sessions après 10 min sans activité réseau (mesurée via pfSense), réglable dans HA, rappel sur la page « Mon temps ». Durée max 1 h essayée puis retirée.
 - 2026-11-29 : incident mode réduit absent hors session (InstallProfile `NotNow` sur iPad verrouillé à la fin du test de l'arrêt sur inactivité), profil réinstallé, vérification périodique `reconcilier.py` (toutes les 5 min).
+- 2026-12-02 : la demande de temps notifie aussi Céline (Android Samsung, 3 boutons), liste `parents` dans l'automation ; notification retirée chez l'autre parent après réponse. Service Android provisoire, à remplacer après installation de l'app HA.

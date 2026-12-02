@@ -1,8 +1,9 @@
 # Demande de temps depuis l'icône « Mon temps » (RtxTools #12) — voir docs/network/mdm-local.md
 #
 # Chemin : l'enfant appuie sur « Demander du temps » dans le portail (portail.py, LXC 123), sans choisir de durée
-#   → webhook HA (HA_WEBHOOK_DEMANDE du .env du portail) → notification actionnable sur le téléphone de Rudy
-#   → +15 / +30 / +1 h / Autre (minutes tapées dans la notification) / Refuser
+#   → webhook HA (HA_WEBHOOK_DEMANDE du .env du portail) → notification actionnable sur les téléphones des parents
+#     (iPhone de Rudy : +15 / +30 / +1 h / Autre / Refuser ; Android de Céline : +30 / Autre / Refuser, Android
+#     n'affiche que 3 boutons) — le premier qui répond l'emporte, la notification disparaît chez l'autre
 #   → script.temps_ecran_ajouter + réponse poussée au portail.
 # Sans réponse en 30 min : la demande expire (le portail l'affiche aussi de son côté).
 #
@@ -12,7 +13,10 @@
 #    Remplacer <ID_WEBHOOK> par un id aléatoire (ex. temps-demande-$(openssl rand -hex 16)) et mettre la même
 #    URL dans HA_WEBHOOK_DEMANDE=http://192.168.10.10:8123/api/webhook/<ID_WEBHOOK> sur le LXC 123,
 #    puis systemctl restart mdm-portail.
-#    notify_parent : le même service que les autres notifications « à Rudy » (scripts mdm_*).
+#    parents : un service notify.mobile_app_* par téléphone, avec son système (ios / android). Le service d'un
+#    téléphone = « notify.mobile_app_ » + nom de l'appareil dans l'app Companion en minuscules, sans accents,
+#    espaces → _ (Outils de développement → Actions, taper « mobile_app » pour le vérifier). Un service absent
+#    ne bloque pas les autres (continue_on_error), mais HA journalise une erreur à chaque demande.
 #
 # 3. Réponse sans la notification (appui simple, notification perdue) : script ci-dessous + carte du dashboard
 #    (vue controle-parental, carte iPad Cyril) visible quand input_text.temps_ecran_ipad_cyril_demande n'est pas vide,
@@ -31,7 +35,9 @@ triggers:
     allowed_methods: [POST]
     local_only: true
 variables:
-  notify_parent: notify.mobile_app_iphone_17_pro_max_de_tisch   # iPhone de Rudy
+  parents:
+    - {service: notify.mobile_app_iphone_17_pro_max_de_tisch, os: ios}   # iPhone de Rudy
+    - {service: notify.mobile_app_galaxy_de_celine, os: android}         # Samsung de Céline : remplacer par son vrai service
   appareils:
     ipad_cyril: {prenom: "Cyril", sensor: sensor.ipad_cyril_temps_restant}
   appareil: "{{ trigger.json.appareil | default('') }}"
@@ -52,12 +58,12 @@ actions:
   # context n'existe pas dans les variables de l'automation (UndefinedError), seulement dans les actions
   - variables:
       ref: "{{ context.id }}"
-  - action: "{{ notify_parent }}"
-    data:
-      title: "🙋 {{ prenom }} demande du temps"
-      message: "Il lui reste {{ restant }} min aujourd'hui."
-      data:
-        tag: "temps-demande-{{ appareil }}-{{ ref }}"
+  - variables:
+      tag: "temps-demande-{{ appareil }}-{{ ref }}"
+      titre: "🙋 {{ prenom }} demande du temps"
+      corps: "Il lui reste {{ restant }} min aujourd'hui."
+      donnees_ios:
+        tag: "{{ tag }}"
         # Un simple appui (qui fait disparaître les boutons) ouvre la vue Contrôle parental : carte « Demande en attente »
         url: /lovelace/controle-parental
         push:
@@ -77,6 +83,31 @@ actions:
           - action: "NON_{{ ref }}"
             title: "Refuser"
             destructive: true
+      # Android : 3 boutons au plus ; +15 / +1 h via « Autre durée » ou la carte du dashboard
+      donnees_android:
+        tag: "{{ tag }}"
+        clickAction: /lovelace/controle-parental
+        channel: "Demandes de temps"
+        importance: high
+        priority: high
+        ttl: 0
+        actions:
+          - action: "M30_{{ ref }}"
+            title: "+30 min"
+          - action: "AUTRE_{{ ref }}"
+            title: "Autre durée…"
+            behavior: textInput
+          - action: "NON_{{ ref }}"
+            title: "Refuser"
+  - repeat:
+      for_each: "{{ parents }}"
+      sequence:
+        - action: "{{ repeat.item.service }}"
+          continue_on_error: true
+          data:
+            title: "{{ titre }}"
+            message: "{{ corps }}"
+            data: "{{ donnees_android if repeat.item.os == 'android' else donnees_ios }}"
   # Demande en cours : sert à la carte « Demande en attente » et à script.temps_ecran_repondre_demande
   - action: input_text.set_value
     target: {entity_id: "input_text.temps_ecran_{{ appareil }}_demande"}
@@ -128,16 +159,24 @@ actions:
             data: {appareil: "{{ appareil }}", statut: refusee, minutes: 0}
       - conditions: "{{ choix == 'AUTRE' }}"
         sequence:
-          # Durée illisible : on prévient Rudy, la demande reste en attente côté portail jusqu'à expiration
-          - action: "{{ notify_parent }}"
-            data:
-              message: "Durée non comprise (« {{ texte }} ») : rien n'a été ajouté pour {{ prenom }}. Utilise +15/+30/+60 dans HA."
-    default:
-      # Pas de réponse ou annulée par l'enfant : on retire CETTE notification (tag unique par demande, sans toucher à une plus récente)
-      - action: "{{ notify_parent }}"
-        data:
-          message: clear_notification
-          data: {tag: "temps-demande-{{ appareil }}-{{ ref }}"}
+          # Durée illisible : on prévient les parents, la demande reste en attente côté portail jusqu'à expiration
+          - repeat:
+              for_each: "{{ parents }}"
+              sequence:
+                - action: "{{ repeat.item.service }}"
+                  continue_on_error: true
+                  data:
+                    message: "Durée non comprise (« {{ texte }} ») : rien n'a été ajouté pour {{ prenom }}. Utilise +15/+30/+60 dans HA."
+  # Réponse, expiration ou annulation : on retire CETTE notification chez tous les parents (celle de l'autre parent
+  # reste sinon affichée), tag unique par demande pour ne pas toucher à une demande plus récente
+  - repeat:
+      for_each: "{{ parents }}"
+      sequence:
+        - action: "{{ repeat.item.service }}"
+          continue_on_error: true
+          data:
+            message: clear_notification
+            data: {tag: "{{ tag }}"}
 
 # --- Script (scripts.yaml ou via l'API : config/script/config/temps_ecran_repondre_demande) ---
 # temps_ecran_repondre_demande:
