@@ -172,10 +172,10 @@ La demande de temps part vers tous les téléphones de la liste `parents` de l'a
 
 1. Samsung A54 de Céline : l'app **Home Assistant** est déjà connectée (appareil `SM-A546B`, `device_tracker.sm_a546b`, rattaché à `person.celine`), service `notify.mobile_app_sm_a546b`. Conseillé : batterie de l'app sur « Non restreinte » (Paramètres → Applications → Home Assistant → Batterie), sinon Samsung peut retarder les notifications.
 2. Vérifier le service dans Outils de développement → Actions (« mobile_app ») : il suit le nom de l'appareil à l'inscription de l'app, pas le nom affiché dans HA.
-3. L'automation contient déjà ce service (`os: android`) : la mettre à jour dans HA à partir du YAML, en gardant le `webhook_id`.
+3. L'automation contient ce service (`os: android`) ; appliquée dans HA le 2026-12-02 (webhook conservé).
 4. Test : « Demander du temps » sur l'iPad → notification sur les deux téléphones → répondre sur l'un, elle disparaît sur l'autre.
 
-**Toutes les autres notifications parents** (plus que 5 min, fin de session, plus de temps, échec du mode Perdu, profil MDM retiré, commande refusée…) passent par le groupe `notify.parents` (iPhone de Rudy + Samsung de Céline), défini dans [mdm.yaml](../../scripts/home-assistant/mdm.yaml) (bloc `notify`, redémarrage de HA requis). Dans les scripts `mdm_*` et les automations `temps_ecran_*` / `mdm_evenements`, remplacer `notify.mobile_app_iphone_17_pro_max_de_tisch` par `notify.parents`. Ne pas toucher aux notifications vers l'iPad de Cyril (`notify.mobile_app_ipad_de_cyril`, table `cible` de `temps_ecran_decompte`).
+**Toutes les autres notifications parents** (plus que 5 min, fin de session, temps écoulé, échecs pfSense, mode Perdu / réduit, événements MDM…) passent par `script.notifier_parents` ([notifier-parents.yaml](../../scripts/home-assistant/notifier-parents.yaml)), appliqué dans HA le 2026-12-02 (liste des automations et scripts concernés en tête du fichier). Sauvegarde des configs d'origine : `~/Documents/ha-backup-notif-celine-20261202/` sur le Mac mini. Les automations maison (fumée, gel, électricité…) notifient toujours Rudy seul. Ne pas toucher aux notifications vers l'iPad de Cyril.
 
 ### Renouveler le certificat push (avant le 2027-11-28)
 
@@ -213,4 +213,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - 2026-11-28 : demande de temps depuis l'icône « Mon temps » (RtxTools #12) : code et doc, déploiement à faire.
 - 2026-11-29 : arrêt des sessions après 10 min sans activité réseau (mesurée via pfSense), réglable dans HA, rappel sur la page « Mon temps ». Durée max 1 h essayée puis retirée.
 - 2026-11-29 : incident mode réduit absent hors session (InstallProfile `NotNow` sur iPad verrouillé à la fin du test de l'arrêt sur inactivité), profil réinstallé, vérification périodique `reconcilier.py` (toutes les 5 min).
-- 2026-12-02 : la demande de temps notifie aussi Céline (Android Samsung, 3 boutons), liste `parents` dans l'automation ; notification retirée chez l'autre parent après réponse. Service de Céline : `notify.mobile_app_sm_a546b`. Groupe `notify.parents` pour toutes les autres notifications parents.
+- 2026-12-02 : la demande de temps notifie aussi Céline (Android Samsung, 3 boutons), liste `parents` dans l'automation ; notification retirée chez l'autre parent après réponse. Service de Céline : `notify.mobile_app_sm_a546b`. `script.notifier_parents` pour toutes les autres notifications parents (appliqué dans HA).

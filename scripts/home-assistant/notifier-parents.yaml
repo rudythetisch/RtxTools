@@ -1,0 +1,43 @@
+# script.notifier_parents — même notification à Rudy (iPhone) et Céline (Samsung A54), 2026-12-02
+# Créé via l'API (config/script/config/notifier_parents). Appelé avec title (facultatif), message, data (facultatif)
+# à la place de notify.mobile_app_iphone_17_pro_max_de_tisch par :
+#   automations : Apple TV temps écoulé, Temps d'écran enfants temps écoulé, MDM événements NanoMDM,
+#                 Temps d'écran décompte des sessions (alertes parents), arrêt des sessions sur inactivité
+#   scripts     : internet_appareil, mdm_mode_perdu, mdm_mode_reduit, temps_ecran_session
+# Restent à Rudy seul : le renvoi « Ton temps d'écran se termine dans 5 min » (message à l'enfant sans appareil,
+# dans le décompte) et les automations maison (électricité, clim, fumée, piles, hors ligne, gel).
+# Champs propres à iOS (push, interruption-level) : ignorés par Android.
+
+notifier_parents:
+  alias: "Notifier les parents (Rudy + Céline)"
+  mode: parallel
+  fields:
+    title: {description: "Titre (facultatif)"}
+    message: {description: "Message", required: true}
+    data: {description: "Données mobile_app (facultatif)"}
+  sequence:
+    - repeat:
+        for_each:
+          - notify.mobile_app_iphone_17_pro_max_de_tisch   # iPhone de Rudy
+          - notify.mobile_app_sm_a546b                     # Samsung A54 de Céline
+        sequence:
+          - choose:
+              - conditions: "{{ title | default('') != '' and data | default({}) | length > 0 }}"
+                sequence:
+                  - action: "{{ repeat.item }}"
+                    continue_on_error: true
+                    data: {title: "{{ title }}", message: "{{ message }}", data: "{{ data }}"}
+              - conditions: "{{ title | default('') != '' }}"
+                sequence:
+                  - action: "{{ repeat.item }}"
+                    continue_on_error: true
+                    data: {title: "{{ title }}", message: "{{ message }}"}
+              - conditions: "{{ data | default({}) | length > 0 }}"
+                sequence:
+                  - action: "{{ repeat.item }}"
+                    continue_on_error: true
+                    data: {message: "{{ message }}", data: "{{ data }}"}
+            default:
+              - action: "{{ repeat.item }}"
+                continue_on_error: true
+                data: {message: "{{ message }}"}
