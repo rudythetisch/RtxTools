@@ -17,6 +17,20 @@
 #    temps_ecran_portail_demande (demande de temps, YAML dans temps-ecran-demande.yaml),
 #    temps_ecran_garde_fous (arrêt sur inactivité réseau).
 #    Le bloc rest: (trafic pf de l'iPad) va dans la liste rest: existante de configuration.yaml.
+#
+# 4. Notifications aux parents (2026-12-02) : le bloc notify ci-dessous va dans la liste notify: de
+#    configuration.yaml (la créer si absente), puis check_config et redémarrer HA (un groupe notify
+#    ne se recharge pas à chaud la première fois). Ensuite, dans les scripts mdm_* et les automations
+#    temps_ecran_* / mdm_evenements, remplacer notify.mobile_app_iphone_17_pro_max_de_tisch par
+#    notify.parents. Les champs propres à iOS (push, interruption-level) sont ignorés par Android.
+#    Exception : temps_ecran_portail_demande garde sa liste parents (boutons différents iOS / Android).
+
+notify:
+  - platform: group
+    name: parents
+    services:
+      - action: mobile_app_iphone_17_pro_max_de_tisch   # iPhone de Rudy
+      - action: mobile_app_sm_a546b                     # Samsung A54 de Céline
 
 rest_command:
   # Commande MDM vers NanoMDM (LXC 123 « mdm ») — voir RtxTools docs/services.md, section MDM local
