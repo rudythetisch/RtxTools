@@ -37,7 +37,7 @@ triggers:
 variables:
   parents:
     - {service: notify.mobile_app_iphone_17_pro_max_de_tisch, os: ios}   # iPhone de Rudy
-    - {service: notify.mobile_app_galaxy_de_celine, os: android}         # Samsung de Céline : remplacer par son vrai service
+    - {service: notify.mobile_app_sm_a546b, os: android}               # Samsung A54 de Céline (app HA, device_tracker.sm_a546b)
   appareils:
     ipad_cyril: {prenom: "Cyril", sensor: sensor.ipad_cyril_temps_restant}
   appareil: "{{ trigger.json.appareil | default('') }}"
