@@ -2,7 +2,7 @@
 
 MDM auto-hébergé pour verrouiller et restreindre les appareils iOS des enfants, piloté depuis Home Assistant. Il complète la coupure Internet par pfSense ([[network/internet-appareils]]) : le MDM agit sur l'appareil lui-même, même en 4G.
 
-Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhones de Tristan et Elias : pas encore (il faudra les superviser, donc les effacer).
+Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhone Xs de Tristan ajouté le 2026-12-05 (variante iPhone, voir [plus bas](#iphone-xs-de-tristan-2026-12-05)). iPhone d'Elias : pas encore (il faudra le superviser, donc l'effacer).
 
 ## Ce que ça fait / ne fait pas
 
@@ -47,7 +47,7 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 | CA SCEP | « MDM Maison CA », 20 ans, `data/scep-depot/` (créée par `init.sh`) |
 | Push APNs | via mdmcert.download + identifiant Apple de Rudy. **Expire le 2027-11-28**. Topic `com.apple.mgmt.External.a19b91e4-…` (`PUSH_TOPIC` du `.env`) |
 | NPM | proxy host 47 `mdm.tixhon.be` → `:9000`, location `/scep` → `:8080`, cert wildcard 57, `ssl_forced=false`, advanced `location /v1/ { return 403; }` |
-| pfSense | alias `ENFANTS_MDM` (id 2) + règle LAN pass TCP → 17.0.0.0/8:5223 juste avant « Bloquer Internet appareils » |
+| pfSense | alias `ENFANTS_MDM` (id 2 : .96 iPad Cyril, .97 iPhone Tristan) + règle LAN pass TCP → 17.0.0.0/8:5223 juste avant « Bloquer Internet appareils » |
 | Sauvegarde | vzdump quotidien 03:00 (`all 1`) + offsite hebdo pCloud. `data/` (CA, base, certificat push) est indispensable : sans lui, réinscrire tous les appareils |
 
 ### Fichiers du kit (`/opt/mdm-pilote`)
@@ -58,10 +58,10 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 | `.env` (chmod 600, hors git) | `SCEP_CHALLENGE`, `NANOMDM_API_KEY`, `PUSH_TOPIC`, `NANOMDM_WEBHOOK_URL`, `PORTAIL_URL_TOKEN`, `PORTAIL_CLE_HA`, `HA_WEBHOOK_BASCULER`, `HA_WEBHOOK_DEMANDE` |
 | `make-enroll-profile.py` | Génère `profiles/enroll.mobileconfig` (SCEP + MDM, `SignMessage`, `CheckOutWhenRemoved`) |
 | `serve-profile.py` | Sert le profil d'inscription sur le LAN (temporaire, voir procédure) |
-| `make-restrictions.py` | Génère `profiles/restrictions-base.mobileconfig` (apps masquées + protections) et `profiles/restrictions-reduit.mobileconfig` (mode réduit) |
+| `make-restrictions.py [appareil]` | Génère les restrictions de base **par appareil** (table `APPAREILS` : apps de `MASQUEES` qui restent visibles) : `profiles/restrictions-base.mobileconfig` (iPad de Cyril, nom historique), `profiles/restrictions-base-<appareil>.mobileconfig` (autres) ; et `profiles/restrictions-reduit.mobileconfig` (mode réduit, **commun** à tous les appareils). Sans argument : tous les appareils |
 | `mdmcmd.py` | Envoie une commande JSON à un UDID et affiche la réponse de l'appareil |
 | `portail.py` (service systemd `mdm-portail`, port 8082) | Page « Mon temps » ouverte par l'icône : `GET /<appareil>?k=<PORTAIL_URL_TOKEN>`, bouton → webhook HA `HA_WEBHOOK_BASCULER`, HA pousse l'état sur `POST /etat` (en-tête `X-Cle`). Demande de temps : `POST /<appareil>/demander`, réponse de HA sur `POST /reponse`. Aucun jeton HA stocké. État dans `data/portail-etat.json`, demandes dans `data/portail-demandes.json` |
-| `reconcilier.py` (timer systemd `mdm-reconcilier`, toutes les 5 min) | Vérifie que le profil mode réduit est présent sur l'appareil si et seulement si le mode sessions est actif sans session en cours (état poussé par HA dans `data/portail-etat.json`), via `ProfileList`, et corrige (Install/Remove). Retire de la file NanoMDM les Install/RemoveProfile refusés `NotNow` (appareil verrouillé) pour éviter un rejeu tardif au mauvais moment |
+| `reconcilier.py` (timer systemd `mdm-reconcilier`, toutes les 5 min) | Vérifie que le profil mode réduit est présent sur l'appareil si et seulement si le mode sessions est actif sans session en cours (état poussé par HA dans `data/portail-etat.json`), via `ProfileList`, et corrige (Install/Remove). Retire de la file NanoMDM les Install/RemoveProfile **du mode réduit** refusés `NotNow` (appareil verrouillé) pour éviter un rejeu tardif au mauvais moment. Les autres profils en `NotNow` (restrictions de base, icône) restent en file jusqu'au déverrouillage (corrigé le 2026-12-05 : avant, ils étaient retirés aussi) |
 | `make-webclip.py <appareil>` | Génère `profiles/webclip-<appareil>.mobileconfig` (icône « Mon temps », `IsRemovable` false, plein écran, icône PNG générée) |
 
 ### Appareils
@@ -69,7 +69,7 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 | Appareil | UDID | IP / MAC | Supervisé | Inscrit |
 |---|---|---|---|---|
 | iPad 5 Cyril (iOS 16.7.16, n° F9GTT2SHHLFC) | `c13bcaeb74adfff09b2bead35a27d64591aed05f` | .96 / `78:7b:8a:00:cc:94` (MAC matérielle, adresse privée désactivée) | ✅ | ✅ 2026-11-28 |
-| iPhone Xs Tristan | — | .97 | ❌ | ❌ |
+| iPhone Xs Tristan (iOS 18.7.12) | `00008020-0010784C2690003A` | .97 / `f0:99:b6:3e:48:00` (MAC matérielle, adresse privée désactivée) | ✅ | ✅ 2026-12-05 |
 | iPhone 14 Pro Elias | — | .99 | ❌ | ❌ |
 
 ## Utilisation au quotidien (Home Assistant)
@@ -79,7 +79,8 @@ Accueil → tuile « Contrôle parental » (résumé : appareils coupés, iPad v
 - **Carte « Réglages généraux »** : « Tout couper » / « Tout rétablir » (Internet, 5 appareils), interrupteur « Mode sessions », quotas par jour.
 - **Carte iPad Cyril** : état (« 🔒 Verrouillé », « ▶ Session » ou « ⏸ Mode réduit », temps restant, Internet). Ligne 1 : « Session » / « Fin de session », « +15 », « +30 », « +60 ». Ligne 2 : « Verrouiller » / « Débloquer » (mode Perdu immédiat), « Couper Internet » / « Rétablir Internet ». Pas de minuteur : les sessions le remplacent.
 - **Carte « 🙋 Demande de temps en attente »** (orange, sous la carte iPad, visible seulement si `input_text.temps_ecran_ipad_cyril_demande` n'est pas vide) : secours si la notification a disparu. « +15 min », « +30 min », « +1 h », « Refuser », ou une autre durée (`input_number.temps_ecran_demande_autre`) puis « Donner » ; tout passe par `script.temps_ecran_repondre_demande`.
-- **Cartes iPhone Elias, iPhone Tristan, Apple TV, Switch** : état Internet (« ⏱ jusqu'à HH:MM » si minuteur), minuteurs 30 min / 1 h / 2 h et « Couper / Rétablir Internet ». Les iPhones perdront leurs minuteurs quand ils passeront au MDM, comme l'iPad.
+- **Carte iPhone Tristan** (depuis le 2026-12-05) : même modèle que la carte iPad Cyril (sessions, +15/+30/+60, Verrouiller / Débloquer, Internet), suivie de sa propre carte « Demande de temps en attente » (`input_text.temps_ecran_iphone_tristan_demande`). Plus de minuteurs.
+- **Cartes iPhone Elias, Apple TV, Switch** : état Internet (« ⏱ jusqu'à HH:MM » si minuteur), minuteurs 30 min / 1 h / 2 h et « Couper / Rétablir Internet ». L'iPhone d'Elias perdra ses minuteurs quand il passera au MDM.
 
 ### Temps d'écran par sessions
 
@@ -93,6 +94,8 @@ Accueil → tuile « Contrôle parental » (résumé : appareils coupés, iPad v
 - Remise à zéro (utilisé + ajouté) chaque nuit à 00:00, sauf dans la nuit de samedi à dimanche.
 
 ### Arrêt des sessions sur inactivité (2026-11-29)
+
+**iPad de Cyril seulement** : l'iPhone de Tristan n'est pas surveillé (voir [iPhone Xs de Tristan](#iphone-xs-de-tristan-2026-12-05)).
 
 Une session lancée puis oubliée (iPad posé, écran éteint) consommait tout le quota. Automation `temps_ecran_garde_fous`, chaque minute (à :30) pendant une session, mode sessions actif :
 
@@ -118,7 +121,7 @@ Une session lancée puis oubliée (iPad posé, écran éteint) consommait tout l
 |---|---|
 | `rest_command.nanomdm_commande` | Envoie une commande (udid, request_type, message) à NanoMDM. Clé : `nanomdm_api_key` dans `secrets.yaml` |
 | `script.mdm_mode_perdu` (appareil, verrouiller, message) | Mode Perdu on/off, notifie Rudy en cas d'échec, met à jour `input_boolean.mdm_<appareil>_verrouille` |
-| `switch.verrouillage_ipad_cyril` | Interrupteur du mode Perdu |
+| `switch.verrouillage_ipad_cyril`, `switch.verrouillage_iphone_tristan` | Interrupteurs du mode Perdu |
 | `script.mdm_mode_reduit` (appareil, actif) | Installe / retire le profil mode réduit (base64 dans la variable `profil_b64`, à recopier si le profil change), met à jour `input_boolean.mdm_<appareil>_reduit` |
 | `script.temps_ecran_session` (appareil, demarrer), `script.temps_ecran_basculer`, `script.temps_ecran_ajouter` (appareil, minutes) | Sessions et temps ajouté |
 | `input_boolean.temps_ecran_actif`, `input_boolean.temps_ecran_<appareil>_session` | Mode sessions, session en cours |
@@ -126,11 +129,26 @@ Une session lancée puis oubliée (iPad posé, écran éteint) consommait tout l
 | `sensor.temps_d_ecran_quota_du_jour`, `sensor.<appareil>_temps_restant` | Calculés |
 | Automations `temps_ecran_decompte`, `temps_ecran_minuit`, `temps_ecran_activation` | Décompte chaque minute, remise à zéro, activation |
 | Automation `temps_ecran_garde_fous`, `sensor.ipad_cyril_trafic_pf` | Arrêt sur inactivité réseau |
-| Automations `temps_ecran_portail_basculer` (webhook du portail, LAN) et `temps_ecran_portail_etat` (pousse restant/session/actif via `rest_command.portail_etat` à chaque changement, au démarrage, toutes les 5 min) | Icône « Mon temps » |
+| Automations `temps_ecran_portail_basculer` (webhook du portail, LAN) et `temps_ecran_portail_etat` (pousse restant/session/actif via `rest_command.portail_etat` à chaque changement, au démarrage, toutes les 5 min ; `inactivite` = 0 pour les appareils sans arrêt sur inactivité, sinon la page affiche la règle des 10 min) | Icône « Mon temps » |
 | Automation `temps_ecran_portail_demande` (webhook du portail, LAN) + `rest_command.portail_reponse` | Demande de temps → notification actionnable → temps ajouté, réponse affichée sur la page |
 | Automation `mdm_evenements` (webhook, LAN, POST) | `mdm.CheckOut` → notification + coupure Internet ; commande HA refusée → notification |
 
 YAML (rest_command, input_boolean, input_number, template) : [scripts/home-assistant/mdm.yaml](../../scripts/home-assistant/mdm.yaml), dans `/config/configuration.yaml`. Scripts, automations et dashboard sont créés via l'API (pas dans le dépôt, décrits ici).
+
+### iPhone Xs de Tristan (2026-12-05)
+
+Variante iPhone du modèle de l'iPad (choix de Rudy) : sessions HA, mode réduit entre les sessions, icône « Mon temps », demande de temps, mode Perdu.
+
+- **Différences avec l'iPad** :
+  - Contacts et Plans restent visibles (`visibles` de `iphone_tristan` dans `make-restrictions.py` : 25 apps masquées au lieu de 27).
+  - Le mode réduit est le même profil que celui de l'iPad : Téléphone et Messages y sont déjà (avec Réglages, Horloge, Appareil photo, Photos, FaceTime, Musique, Météo, Localiser et l'icône Mon temps). Contacts n'y est pas, mais l'app Téléphone garde son onglet Contacts. Les appels d'urgence restent possibles dans tous les cas (règle iOS).
+  - Effacement interdit et installation de profils interdite : mêmes protections que l'iPad (`allowEraseContentAndSettings`, `allowUIConfigurationProfileInstallation` à false). Les profils installés par le MDM ne sont pas supprimables. Seul le profil d'inscription MDM l'est (sans Apple Business Manager) : son retrait déclenche l'alerte et la coupure Internet de .97.
+  - **Pas d'arrêt sur inactivité** : en 4G, pfSense ne voit pas son trafic, et il garde ~24 h les états des connexions ouvertes avant le départ du Wi-Fi. Leurs compteurs, figés, compteraient comme de l'inactivité. Une condition « présent sur le Wi-Fi » serait donc peu fiable, et l'iPhone n'a pas l'app HA pour donner son SSID. Revers : une session oubliée consomme son quota. La page « Mon temps » n'affiche pas la règle des 10 min pour lui (`inactivite` = 0).
+  - **Pas d'app HA** sur l'iPhone : l'avertissement « Plus que 5 minutes » n'apparaît que sur la page « Mon temps ». Les parents sont notifiés par `script.notifier_parents`.
+- **Le MDM ne fonctionne que sur le Wi-Fi de la maison** (voir Architecture). En 4G, l'iPhone reçoit le push APNs mais ne peut pas récupérer la commande, et ne l'exécute qu'au retour sur le Wi-Fi. Cela concerne le mode Perdu, le mode réduit en fin de session ou de quota, et la sortie du mode réduit au début d'une session. L'icône « Mon temps » est inaccessible en 4G, car le portail est sur le LAN. Une session lancée hors de la maison ne lève donc pas le mode réduit tant qu'il n'est pas rentré. Exposer le MDM et le portail hors LAN (tunnel Cloudflare, etc.) reste une décision à prendre.
+- **Profils refusés `NotNow` quand l'iPhone est verrouillé** : à l'installation, restrictions de base, icône et mode réduit ont attendu en file NanoMDM le premier déverrouillage. Le mode Perdu, lui, s'applique même verrouillé.
+- **Contournement possible** : une restauration par ordinateur (mode de récupération) efface l'iPhone et sa supervision **sans** événement `CheckOut` : pas d'alerte HA. On le voit à l'absence de check-in dans `docker logs mdm-nanomdm`.
+- Un profil `com.apple.configurator.usbrestrictedmode` (« USB Accessories while locked allowed ») a été ajouté par Configurator à la supervision. Il est non géré et sans effet sur le contrôle parental.
 
 ## Procédures
 
@@ -147,17 +165,18 @@ cd /opt/mdm-pilote
 
 ### Modifier les apps masquées
 
-Éditer la liste `MASQUEES` (ou `AUTORISEES_REDUIT` pour le mode réduit) dans `make-restrictions.py`, puis `python3 make-restrictions.py` et renvoyer `InstallProfile` (même identifiant : le profil est remplacé). Pour le mode réduit, recopier aussi `base64 -w0 profiles/restrictions-reduit.mobileconfig` dans la variable `profil_b64` de `script.mdm_mode_reduit`. Bundle IDs des apps tierces : `InstalledApplicationList`.
+Éditer la liste `MASQUEES` (exceptions par appareil : `visibles` dans `APPAREILS`), ou `AUTORISEES_REDUIT` pour le mode réduit, dans `make-restrictions.py`, puis `python3 make-restrictions.py [appareil]` et renvoyer `InstallProfile` du fichier de l'appareil (même identifiant : le profil est remplacé). Le script régénère tous les fichiers demandés avec de nouveaux UUID : sans changement de contenu, inutile de les repousser. Pour le mode réduit, recopier aussi `base64 -w0 profiles/restrictions-reduit.mobileconfig` dans la variable `profil_b64` de `script.mdm_mode_reduit`. Bundle IDs des apps tierces : `InstalledApplicationList`.
 
-### Ajouter un appareil (iPhone de Tristan ou d'Elias)
+### Ajouter un appareil (iPhone d'Elias)
 
 1. **Sauvegarde iCloud** de l'appareil, puis désactiver « Localiser ».
 2. **Superviser** avec Apple Configurator (MacBook Pro, câble USB) : Préparer → Configuration manuelle → ☑ Superviser (☐ Apple School/Business, jumelage autorisé) → « Ne pas s'inscrire à un service de gestion » → écran de connexion Apple Business : champs vides, « Suivant » gris → organisation existante « Maison Tixhon » → Préparer (**efface l'appareil**).
 3. Assistant de configuration, restauration iCloud (identifiant de l'enfant). Wi-Fi maison : **désactiver l'adresse Wi-Fi privée**.
 4. **Inscription** : sur le LXC, `python3 make-enroll-profile.py`, puis `systemd-run --unit=mdm-profile-share --property=RuntimeMaxSec=3h /usr/bin/python3 /opt/mdm-pilote/serve-profile.py`. Télécharger `http://192.168.10.34:8081/enroll.mobileconfig` sur le Mac, le glisser sur l'appareil dans Configurator, valider dans Réglages → Profil téléchargé. Arrêter ensuite : `systemctl stop mdm-profile-share` (le fichier contient le secret SCEP).
-5. Récupérer l'UDID dans les logs (`docker logs mdm-nanomdm | grep Authenticate`), installer les restrictions (`InstallProfile`). Icône « Mon temps » : ajouter l'appareil dans `APPAREILS` de `portail.py` (prénom affiché), `python3 make-webclip.py <appareil>`, `InstallProfile` du webclip, `systemctl restart mdm-portail`. L'icône arrive en dernière page : la glisser une fois à la main dans le Dock (choix du 2026-11-28 : pas de disposition d'écran imposée par le MDM, pour laisser l'enfant ranger ses icônes ; Dock de l'iPad de Cyril : Mon temps, Musique, YouTube Kids).
+5. Récupérer l'UDID dans les logs (`docker logs mdm-nanomdm | grep Authenticate`). Ajouter l'appareil dans `APPAREILS` de `make-restrictions.py`, `python3 make-restrictions.py <appareil>`, installer `profiles/restrictions-base-<appareil>.mobileconfig` (`InstallProfile`, vérifier `Acknowledged` ; `NotNow` = appareil verrouillé, la commande reste en file). Icône « Mon temps » : ajouter l'appareil dans `APPAREILS` de `portail.py` (prénom affiché), `python3 make-webclip.py <appareil>`, `InstallProfile` du webclip, `systemctl restart mdm-portail`. L'icône arrive en dernière page : la glisser une fois à la main dans le Dock (choix du 2026-11-28 : pas de disposition d'écran imposée par le MDM, pour laisser l'enfant ranger ses icônes ; Dock de l'iPad de Cyril : Mon temps, Musique, YouTube Kids).
 6. **Réseau** : mettre la MAC matérielle dans la réservation DHCP pfSense, ajouter l'IP dans l'alias `ENFANTS_MDM` (+ apply). Si Kea garde l'ancienne IP : voir dépannage.
-7. **HA** : ajouter l'appareil dans les tables `appareils` de `script.mdm_mode_perdu`, `script.temps_ecran_session` et de l'automation `mdm_evenements`, dans `APPAREILS` des automations `temps_ecran_*` (dont `temps_ecran_portail_*` et la table `appareils` de `temps_ecran_portail_demande`, avec les entités déclencheuses de `temps_ecran_portail_etat`), dans les sélecteurs des scripts ; créer `input_boolean.mdm_<app>_verrouille`, `input_boolean.temps_ecran_<app>_session`, `input_number.temps_ecran_<app>_{utilise,bonus}`, le sensor `<app>_temps_restant`, un switch de verrouillage ; adapter sa carte dans la vue « Contrôle parental » (même modèle que la carte iPad Cyril, YAML dans le dépôt).
+7. **HA** (modèle : Tristan, 2026-12-05) : ajouter l'appareil dans les tables `appareils` de `script.mdm_mode_perdu` (avec `objet`, ex. « l'iPhone », pour le message), `script.temps_ecran_session` et de l'automation `mdm_evenements`, `udids` de `script.mdm_mode_reduit`, dans `APPAREILS` des automations `temps_ecran_*` (dont `temps_ecran_portail_*` et la table `appareils` de `temps_ecran_portail_demande`, avec les entités déclencheuses de `temps_ecran_portail_etat`), dans les sélecteurs des scripts ; créer `input_boolean.mdm_<app>_verrouille`, `input_boolean.temps_ecran_<app>_session`, `input_number.temps_ecran_<app>_{utilise,bonus}`, le sensor `<app>_temps_restant`, un switch de verrouillage ; adapter sa carte dans la vue « Contrôle parental » (même modèle que la carte iPad Cyril, YAML dans le dépôt). Sans app HA sur l'appareil, ne rien mettre dans `cible` de `temps_ecran_decompte` (la notification « Plus que 5 minutes » à l'enfant est alors sautée). Arrêt sur inactivité (`temps_ecran_garde_fous` + sensor de trafic pf) : seulement pour un appareil toujours sur le Wi-Fi ; sinon le mettre dans la liste `inactivite` = 0 de `temps_ecran_portail_etat`.
+8. **Ordre** : n'ajouter l'appareil dans `temps_ecran_portail_etat` et dans `UDIDS` de `reconcilier.py` qu'après avoir lancé `script.mdm_mode_reduit` (actif) pour lui ; sinon le reconcilier installe le mode réduit sans que HA le sache (`input_boolean.mdm_<app>_reduit` à off), et la première session ne le retire pas.
 
 ### Déployer la demande de temps (RtxTools #12)
 
@@ -214,3 +233,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - 2026-11-29 : arrêt des sessions après 10 min sans activité réseau (mesurée via pfSense), réglable dans HA, rappel sur la page « Mon temps ». Durée max 1 h essayée puis retirée.
 - 2026-11-29 : incident mode réduit absent hors session (InstallProfile `NotNow` sur iPad verrouillé à la fin du test de l'arrêt sur inactivité), profil réinstallé, vérification périodique `reconcilier.py` (toutes les 5 min).
 - 2026-12-02 : la demande de temps notifie aussi Céline (Android Samsung, 3 boutons), liste `parents` dans l'automation ; notification retirée chez l'autre parent après réponse. Service de Céline : `notify.mobile_app_sm_a546b`. `script.notifier_parents` pour toutes les autres notifications parents (appliqué dans HA).
+- 2026-12-05 : iPhone Xs de Tristan (variante iPhone) : restrictions de base par appareil (Contacts et Plans visibles), icône « Mon temps », sessions et mode réduit HA, mode Perdu, carte dans « Contrôle parental », .97 dans `ENFANTS_MDM`. Pas d'arrêt sur inactivité pour lui (4G invisible pour pfSense). `reconcilier.py` ne retire plus de la file que les commandes du mode réduit.

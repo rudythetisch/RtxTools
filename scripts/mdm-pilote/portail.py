@@ -12,7 +12,8 @@ here = pathlib.Path(__file__).resolve().parent
 env = dict(l.split("=", 1) for l in (here / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
 TOKEN, CLE, WEBHOOK = env["PORTAIL_URL_TOKEN"], env["PORTAIL_CLE_HA"], env["HA_WEBHOOK_BASCULER"]
 WEBHOOK_DEMANDE = env.get("HA_WEBHOOK_DEMANDE", "")  # vide : bouton « Demander » masqué
-APPAREILS = {"ipad_cyril": "Cyril"}
+APPAREILS = {"ipad_cyril": "Cyril", "iphone_tristan": "Tristan"}  # prénom affiché
+TYPES = {"ipad_cyril": "iPad", "iphone_tristan": "iPhone"}  # « utiliser ton iPad / iPhone »
 ETAT_F = here / "data" / "portail-etat.json"
 etat = json.loads(ETAT_F.read_text()) if ETAT_F.exists() else {}
 # Demandes de temps : une seule en attente à la fois, 30 s de pause après un refus (choix de Rudy, 2026-11-28)
@@ -84,7 +85,7 @@ def page(app):
     elif r <= 0:
         texte, lib, dis = "Plus de temps pour aujourd'hui.", "Commencer", "disabled"
     else:
-        texte, lib, dis = "Appuie sur Commencer pour utiliser ton iPad.", "Commencer", ""
+        texte, lib, dis = f"Appuie sur Commencer pour utiliser ton {TYPES.get(app, 'appareil')}.", "Commencer", ""
     if e and not actif and not ses:
         texte = "Pas de limite en ce moment."
     maj = time.strftime("Mis à jour à %H:%M", time.localtime(e["ts"])) if e.get("ts") else ""
