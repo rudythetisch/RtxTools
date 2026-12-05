@@ -64,7 +64,7 @@ Contexte : étape suivante du [[network/mdm-local|MDM local]], après l'iPad de 
 | JBL One | `com.jbl.oneapp` | — |
 | SumUp Business | `com.sumup.merchant` | ⚠️ app de paiement professionnelle, à vérifier |
 | TimeWarp Scan | `com.timewarp.scan.bluelinefiltertiktok.free` | — |
-| Silly Fun Smile Live Wallpaper | `com.silly.fun.smile.live.wallpaper` | — |
+| Silly Fun Smile Live Wallpaper | `com.silly.fun.smile.live.wallpaper` | 📌 noté par Rudy (2026-12-06) : à réinstaller après l'effacement, son fond d'écran est à refaire |
 | Amazon Luna (web app) | `com.apple.WebKit.PushBundle.298B78FE…` | — |
 
 ## À relever à la main (non lisible par USB)
