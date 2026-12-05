@@ -45,7 +45,7 @@ rest_command:
       X-Cle: !secret portail_cle_ha
     content_type: "application/json"
     timeout: 10
-    payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}", "inactivite": {{ states("input_number.temps_ecran_inactivite_min") | float(0) | int }}}'
+    payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}", "inactivite": {{ (inactivite if inactivite is defined else states("input_number.temps_ecran_inactivite_min")) | float(0) | int }}}'
   # Réponse du parent à une demande de temps (statut accordee|refusee) — voir temps-ecran-demande.yaml
   portail_reponse:
     url: "http://192.168.10.34:8082/reponse"
@@ -88,10 +88,21 @@ input_boolean:
   mdm_ipad_cyril_reduit:
     name: "iPad Cyril en mode réduit (MDM)"
     icon: mdi:apps-box
+  # iPhone Xs de Tristan (MDM depuis le 2026-12-05)
+  mdm_iphone_tristan_verrouille:
+    name: "iPhone Tristan verrouillé (MDM)"
+    icon: mdi:cellphone-lock
+  temps_ecran_iphone_tristan_session:
+    name: "Session iPhone Tristan"
+    icon: mdi:play-circle
+  mdm_iphone_tristan_reduit:
+    name: "iPhone Tristan en mode réduit (MDM)"
+    icon: mdi:apps-box
 
 input_text:
   # Demande de temps en attente (identifiant de la demande, vide = aucune) — voir temps-ecran-demande.yaml
   temps_ecran_ipad_cyril_demande: {name: "iPad Cyril : demande de temps en attente", max: 100, icon: mdi:hand-back-right}
+  temps_ecran_iphone_tristan_demande: {name: "iPhone Tristan : demande de temps en attente", max: 100, icon: mdi:hand-back-right}
 
 input_number:
   # Durée « Autre » pour répondre à une demande de temps depuis le dashboard
@@ -113,6 +124,8 @@ input_number:
   # Compteurs par appareil (remis à zéro chaque nuit, sauf dans la nuit de samedi à dimanche)
   temps_ecran_ipad_cyril_utilise: {name: "iPad Cyril : temps utilisé", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-sand}
   temps_ecran_ipad_cyril_bonus: {name: "iPad Cyril : temps ajouté", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus}
+  temps_ecran_iphone_tristan_utilise: {name: "iPhone Tristan : temps utilisé", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-sand}
+  temps_ecran_iphone_tristan_bonus: {name: "iPhone Tristan : temps ajouté", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus}
 
 template:
   - switch:
@@ -130,6 +143,20 @@ template:
             data:
               appareil: ipad_cyril
               verrouiller: false
+      - name: "Verrouillage iPhone Tristan"
+        unique_id: mdm_verrouillage_iphone_tristan
+        icon: mdi:cellphone-lock
+        state: "{{ is_state('input_boolean.mdm_iphone_tristan_verrouille', 'on') }}"
+        turn_on:
+          - action: script.mdm_mode_perdu
+            data:
+              appareil: iphone_tristan
+              verrouiller: true
+        turn_off:
+          - action: script.mdm_mode_perdu
+            data:
+              appareil: iphone_tristan
+              verrouiller: false
   - sensor:
       - name: "Temps d'écran quota du jour"
         unique_id: temps_ecran_quota_jour
@@ -146,3 +173,11 @@ template:
           {{ [ states('sensor.temps_d_ecran_quota_du_jour') | int(0)
                + states('input_number.temps_ecran_ipad_cyril_bonus') | float(0) | int
                - states('input_number.temps_ecran_ipad_cyril_utilise') | float(0) | int, 0 ] | max }}
+      - name: "iPhone Tristan temps restant"
+        unique_id: temps_ecran_iphone_tristan_restant
+        unit_of_measurement: min
+        icon: mdi:timer-outline
+        state: >-
+          {{ [ states('sensor.temps_d_ecran_quota_du_jour') | int(0)
+               + states('input_number.temps_ecran_iphone_tristan_bonus') | float(0) | int
+               - states('input_number.temps_ecran_iphone_tristan_utilise') | float(0) | int, 0 ] | max }}

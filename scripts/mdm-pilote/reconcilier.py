@@ -8,7 +8,8 @@ Demande ProfileList à l'appareil, installe ou retire le profil si besoin. Une c
 import json, pathlib, plistlib, time, uuid, base64, urllib.request, sys
 here = pathlib.Path(__file__).resolve().parent
 env = dict(l.split("=", 1) for l in (here / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
-UDIDS = {"ipad_cyril": "c13bcaeb74adfff09b2bead35a27d64591aed05f"}
+UDIDS = {"ipad_cyril": "c13bcaeb74adfff09b2bead35a27d64591aed05f",
+         "iphone_tristan": "00008020-0010784C2690003A"}
 IDENT = "be.tixhon.mdm.restrictions.reduit"
 PROFIL = here / "profiles" / "restrictions-reduit.mobileconfig"
 QUEUE = here / "data" / "nanomdm-dbkv" / "queue"
@@ -38,15 +39,25 @@ def commande(udid, cmd, attente=40):
     return {"Status": "PasDeReponse"}
 
 def purger_notnow(udid, age=120):
-    """Retire de la file les InstallProfile/RemoveProfile refusés NotNow depuis plus de 2 min (envoyés par HA ou ici)."""
+    """Retire de la file les InstallProfile/RemoveProfile du mode réduit refusés NotNow depuis plus de 2 min (envoyés par HA ou ici)."""
     d = QUEUE / udid[:2] / udid[2:4]
     for st in d.glob(f"{udid}.*.queueitem.status"):
         if st.read_text().strip() != "NotNow" or time.time() - st.stat().st_mtime < age: continue
         cu = st.name[len(udid) + 1:-len(".queueitem.status")]
         rt = QUEUE / cu[:2] / cu[2:4] / f"{cu}.req_type"
-        if rt.exists() and rt.read_text().strip() in ("InstallProfile", "RemoveProfile"):
+        if rt.exists() and rt.read_text().strip() in ("InstallProfile", "RemoveProfile") and concerne_reduit(cu):
             for f in item_files(udid, cu): f.unlink(missing_ok=True)
             log("commande NotNow périmée retirée de la file :", cu)
+
+def concerne_reduit(cu):
+    """Vrai si la commande installe ou retire le profil mode réduit. Les autres profils (restrictions de base,
+    icône Mon temps…) refusés NotNow restent en file : l'appareil les reprendra une fois déverrouillé (2026-12-05)."""
+    raw = QUEUE / cu[:2] / cu[2:4] / f"{cu}.raw"
+    try:
+        c = plistlib.loads(raw.read_bytes()).get("Command", {})
+    except Exception:
+        return False
+    return c.get("Identifier") == IDENT or IDENT.encode() in (c.get("Payload") or b"")
 
 def main():
     for udid in UDIDS.values(): purger_notnow(udid)
