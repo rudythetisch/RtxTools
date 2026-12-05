@@ -150,73 +150,6 @@ cards:
 - type: custom:vertical-stack-in-card
   cards:
   - type: custom:mushroom-template-card
-    primary: Réglages généraux
-    secondary: '{{ ''Mode sessions actif'' if is_state(''input_boolean.temps_ecran_actif'',''on'') else ''Mode sessions désactivé'' }} · quota du jour {{ (states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) % 60) }}'
-    icon: mdi:cog-outline
-    icon_color: purple
-    tap_action:
-      action: none
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      icon: mdi:wifi-off
-      icon_color: red
-      content: Tout couper
-      tap_action:
-        action: perform-action
-        perform_action: script.internet_appareil
-        confirmation:
-          text: Couper Internet sur tous les appareils ?
-        data:
-          ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
-          bloquer: true
-    - type: template
-      icon: mdi:wifi
-      icon_color: green
-      content: Tout rétablir
-      tap_action:
-        action: perform-action
-        perform_action: script.internet_appareil
-        confirmation:
-          text: Rétablir Internet sur tous les appareils ?
-        data:
-          ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
-          bloquer: false
-  - type: entities
-    show_header_toggle: false
-    entities:
-    - entity: input_boolean.temps_ecran_actif
-      name: Mode sessions (mode réduit hors session)
-    - type: section
-      label: Arrêt sur inactivité, iPad de Cyril seulement (0 = désactivé)
-    - entity: input_number.temps_ecran_inactivite_min
-      name: Arrêt après inactivité (min)
-    - entity: input_number.temps_ecran_seuil_activite_ko
-      name: Seuil d'activité réseau (Ko/min)
-    - type: section
-      label: Quotas par jour (minutes)
-    - entity: input_number.temps_ecran_quota_lundi
-      name: Lundi
-    - entity: input_number.temps_ecran_quota_mardi
-      name: Mardi
-    - entity: input_number.temps_ecran_quota_mercredi
-      name: Mercredi
-    - entity: input_number.temps_ecran_quota_jeudi
-      name: Jeudi
-    - entity: input_number.temps_ecran_quota_vendredi
-      name: Vendredi
-    - entity: input_number.temps_ecran_quota_weekend
-      name: Week-end (sam + dim)
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
     entity: switch.internet_ipad_cyril
     primary: iPad Cyril
     secondary: '{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.ipad_cyril_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.ipad_cyril_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''Internet coupé'' }}'
@@ -714,6 +647,73 @@ cards:
           text: 'Couper / rétablir Internet : Switch ?'
       hold_action:
         action: more-info
+  card_mod:
+    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
+- type: custom:vertical-stack-in-card
+  cards:
+  - type: custom:mushroom-template-card
+    primary: Réglages généraux
+    secondary: '{{ ''Mode sessions actif'' if is_state(''input_boolean.temps_ecran_actif'',''on'') else ''Mode sessions désactivé'' }} · quota du jour {{ (states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) % 60) }}'
+    icon: mdi:cog-outline
+    icon_color: purple
+    tap_action:
+      action: none
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; }'
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
+    - type: template
+      icon: mdi:wifi-off
+      icon_color: red
+      content: Tout couper
+      tap_action:
+        action: perform-action
+        perform_action: script.internet_appareil
+        confirmation:
+          text: Couper Internet sur tous les appareils ?
+        data:
+          ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
+          bloquer: true
+    - type: template
+      icon: mdi:wifi
+      icon_color: green
+      content: Tout rétablir
+      tap_action:
+        action: perform-action
+        perform_action: script.internet_appareil
+        confirmation:
+          text: Rétablir Internet sur tous les appareils ?
+        data:
+          ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
+          bloquer: false
+  - type: entities
+    show_header_toggle: false
+    entities:
+    - entity: input_boolean.temps_ecran_actif
+      name: Mode sessions (mode réduit hors session)
+    - type: section
+      label: Arrêt sur inactivité, iPad de Cyril seulement (0 = désactivé)
+    - entity: input_number.temps_ecran_inactivite_min
+      name: Arrêt après inactivité (min)
+    - entity: input_number.temps_ecran_seuil_activite_ko
+      name: Seuil d'activité réseau (Ko/min)
+    - type: section
+      label: Quotas par jour (minutes)
+    - entity: input_number.temps_ecran_quota_lundi
+      name: Lundi
+    - entity: input_number.temps_ecran_quota_mardi
+      name: Mardi
+    - entity: input_number.temps_ecran_quota_mercredi
+      name: Mercredi
+    - entity: input_number.temps_ecran_quota_jeudi
+      name: Jeudi
+    - entity: input_number.temps_ecran_quota_vendredi
+      name: Vendredi
+    - entity: input_number.temps_ecran_quota_weekend
+      name: Week-end (sam + dim)
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; }'
   card_mod:
     style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
 
