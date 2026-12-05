@@ -15,6 +15,7 @@ Collection of personal tools and scripts for home infrastructure management.
 |------------|-------------|
 | [[network/internet-appareils\|network/internet-appareils]] | Coupure Internet par appareil (Apple TV, Switch, iPad, iPhones) + minuteur Apple TV (HA + pfSense) |
 | [[network/mdm-local\|network/mdm-local]] | MDM local (NanoMDM, LXC 123) : verrouillage, apps masquées et temps d'écran par sessions des appareils iOS des enfants (HA) |
+| [[network/iphone-elias-identite\|network/iphone-elias-identite]] | iPhone 14 Pro d'Elias : carte d'identité et apps installées avant MDM (2026-12-05) |
 | [[network/migration-opnsense\|network/migration-opnsense]] | Plan de migration pfSense (VM) → OPNsense sur appliance dédiée : inventaire, bascule, retour arrière |
 | [[network/scanopy\|network/scanopy]] | Scanopy (LXC 117, `.18`) : cartographie automatique du réseau |
 | [[network/switch\|network/switch]] | Switch D-Link DGS-1100-24 (buanderie, `.20`) : capacités et ports ↔ appareils |

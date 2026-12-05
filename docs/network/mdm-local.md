@@ -71,7 +71,7 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 |---|---|---|---|---|
 | iPad 5 Cyril (iOS 16.7.16, n° F9GTT2SHHLFC) | `c13bcaeb74adfff09b2bead35a27d64591aed05f` | .96 / `78:7b:8a:00:cc:94` (MAC matérielle, adresse privée désactivée) | ✅ | ✅ 2026-11-28 |
 | iPhone Xs Tristan (iOS 18.7.12) | `00008020-0010784C2690003A` | .97 / `f0:99:b6:3e:48:00` (MAC matérielle, adresse privée désactivée) | ✅ | ✅ 2026-12-05 |
-| iPhone 14 Pro Elias | — | .99 | ❌ | ❌ |
+| iPhone 14 Pro Elias (iOS 27.2.1, n° CFCF4JY9PX, [[network/iphone-elias-identite\|fiche]]) | `00008120-0005444E36F3C01E` | .99 / `de:f0:14:39:bf:cd` (privée ; matérielle `54:eb:e9:ba:c2:ea`) | ❌ | ❌ |
 
 ## Utilisation au quotidien (Home Assistant)
 
