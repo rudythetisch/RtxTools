@@ -7,6 +7,128 @@ title: Contrôle parental
 path: controle-parental
 icon: mdi:human-male-child
 cards:
+# Pause familiale (2026-12-05) : tous les appareils des enfants coupés pour une durée — voir pause-familiale.yaml
+- type: custom:vertical-stack-in-card
+  cards:
+  - type: custom:mushroom-template-card
+    entity: input_boolean.pause_familiale
+    primary: Pause familiale
+    secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ En cours jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille l''iPad de Cyril et l''iPhone de Tristan, coupe Internet de l''iPhone d''Elias et de la Switch{% endif %}'
+    icon: mdi:silverware-fork-knife
+    icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
+    tap_action:
+      action: none
+    hold_action:
+      action: more-info
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; }'
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_boolean.pause_familiale
+        state: 'off'
+      chip:
+        type: template
+        icon: mdi:pause-circle-outline
+        content: 15 min
+        tap_action:
+          action: perform-action
+          perform_action: script.pause_familiale
+          data:
+            duree: 15
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_boolean.pause_familiale
+        state: 'off'
+      chip:
+        type: template
+        icon: mdi:pause-circle-outline
+        content: 30 min
+        tap_action:
+          action: perform-action
+          perform_action: script.pause_familiale
+          data:
+            duree: 30
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_boolean.pause_familiale
+        state: 'off'
+      chip:
+        type: template
+        icon: mdi:pause-circle-outline
+        content: 45 min
+        tap_action:
+          action: perform-action
+          perform_action: script.pause_familiale
+          data:
+            duree: 45
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_boolean.pause_familiale
+        state: 'off'
+      chip:
+        type: template
+        icon: mdi:pause-circle-outline
+        content: 1 h
+        tap_action:
+          action: perform-action
+          perform_action: script.pause_familiale
+          data:
+            duree: 60
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_boolean.pause_familiale
+        state: 'off'
+      chip:
+        type: template
+        icon: mdi:timer-cog-outline
+        content: '{{ states(''input_number.pause_familiale_duree'') | int(30) }} min'
+        tap_action:
+          action: perform-action
+          perform_action: script.pause_familiale
+        hold_action:
+          action: more-info
+          entity: input_number.pause_familiale_duree
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_boolean.pause_familiale
+        state: 'on'
+      chip:
+        type: template
+        icon: mdi:timer-plus-outline
+        content: '+15'
+        tap_action:
+          action: perform-action
+          perform_action: script.pause_familiale
+          data:
+            prolonger: 15
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_boolean.pause_familiale
+        state: 'on'
+      chip:
+        type: template
+        icon: mdi:play-circle-outline
+        icon_color: green
+        content: Terminer
+        tap_action:
+          action: perform-action
+          perform_action: script.pause_familiale_fin
+          data:
+            raison: annulee
+          confirmation:
+            text: Terminer la pause familiale maintenant ?
+  card_mod:
+    style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
 - type: custom:vertical-stack-in-card
   cards:
   - type: custom:mushroom-template-card
@@ -580,9 +702,9 @@ cards:
 # --- Carte de l'Accueil (views[0], remplace l'ancienne carte « Temps d'écran ») ---
 # type: custom:mushroom-template-card
 # primary: Contrôle parental
-# secondary: '{% set c = (1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) %}{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 iPad verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') %}▶ Cyril en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 iPhone Tristan verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') %}▶ Tristan en session · {% endif %}{{ ''Internet OK partout'' if c == 0 else (c ~ '' appareil(s) coupé(s)'') }}'
+# secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}⏸ Pause familiale jusqu''à {{ as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) | timestamp_custom(''%H:%M'') }} · {% endif %}{% set c = (1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) %}{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 iPad verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') %}▶ Cyril en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 iPhone Tristan verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') %}▶ Tristan en session · {% endif %}{{ ''Internet OK partout'' if c == 0 else (c ~ '' appareil(s) coupé(s)'') }}'
 # icon: mdi:human-male-child
-# icon_color: '{{ ''red'' if ((1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0)) > 0 else ''purple'' }}'
+# icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''red'' if ((1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0)) > 0 else ''purple'' }}'
 # tap_action:
 #   action: navigate
 #   navigation_path: /lovelace/controle-parental
