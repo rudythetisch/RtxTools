@@ -1,0 +1,343 @@
+# Pause familiale (2026-12-05) — couper d'un coup tous les appareils des enfants pendant une durée choisie
+# (repas, sortie, etc.), puis tout remettre comme avant. Voir docs/network/mdm-local.md, section « Pause familiale ».
+#
+# Ce que fait la pause :
+#   - appareils MDM (iPad Cyril, iPhone Tristan) : session en cours arrêtée (temps restant conservé, le décompte
+#     s'arrête), puis mode Perdu avec le message « Pause familiale jusqu'à HH:MM » ;
+#   - appareils sans MDM (iPhone Elias, Switch) : Internet coupé (pfSense). Un minuteur Internet en cours est
+#     suspendu et relancé à la fin avec le temps qu'il lui restait.
+#   - à la fin (heure atteinte ou « Terminer ») : seul ce que la pause a changé est rétabli. Un appareil déjà
+#     verrouillé ou déjà coupé avant la pause le reste. Les sessions ne redémarrent pas toutes seules (le repas
+#     peut déborder) : l'enfant relance la sienne depuis « Mon temps », son temps restant est intact.
+#   - pendant la pause, une session lancée (portail, HA) est aussitôt arrêtée et l'appareil reverrouillé.
+#
+# Installation :
+# Le fichier a trois documents YAML (séparés par ---) : configuration.yaml, scripts, automations.
+# 1. /config/configuration.yaml : blocs input_boolean, input_datetime, input_text et input_number ci-dessous
+#    (sous les clés existantes), puis recharger les entrées correspondantes.
+# 2. Scripts pause_familiale et pause_familiale_fin (Paramètres → Scripts → YAML, ou API config/script/config/<id>).
+# 3. Automations pause_familiale_minuteur et pause_familiale_garde (API config/automation/config/<id>).
+# 4. Carte « Pause familiale » en tête de la vue controle-parental : dashboard-controle-parental.yaml.
+#
+# Appareils concernés : liste de cases à cocher (input_boolean.pause_familiale_inclure_<appareil>), affichée sur la
+# carte « Pause familiale » du dashboard. Par défaut cochés : iPad de Cyril, iPhone de Tristan, iPhone d'Elias ;
+# décochés : Switch, Apple TV. Après création des helpers, les trois premiers sont à passer à « on » une fois
+# (pas de `initial:` : il écraserait le choix de Rudy à chaque redémarrage de HA). Le choix est mémorisé.
+# Les appareils MDM (mode Perdu) sont dans `mdm_tous`, les autres (Internet coupé) dans `internet_tous`. Quand
+# l'iPhone d'Elias passera au MDM, le déplacer de `internet_tous` vers `mdm_tous` dans les deux scripts et
+# ajouter sa session aux déclencheurs de pause_familiale_garde.
+
+# ---------------------------------------------------------------- configuration.yaml
+input_boolean:
+  pause_familiale:
+    name: "Pause familiale en cours"
+    icon: mdi:silverware-fork-knife
+  # Cases à cocher : appareils concernés par la pause (à mettre à on une fois : ipad_cyril, iphone_tristan, iphone_elias)
+  pause_familiale_inclure_ipad_cyril:
+    name: "Pause : iPad de Cyril"
+    icon: mdi:tablet
+  pause_familiale_inclure_iphone_tristan:
+    name: "Pause : iPhone de Tristan"
+    icon: mdi:cellphone
+  pause_familiale_inclure_iphone_elias:
+    name: "Pause : iPhone d'Elias"
+    icon: mdi:cellphone
+  pause_familiale_inclure_switch:
+    name: "Pause : Switch"
+    icon: mdi:nintendo-switch
+  pause_familiale_inclure_apple_tv:
+    name: "Pause : Apple TV"
+    icon: mdi:apple
+
+input_datetime:
+  pause_familiale_fin:
+    name: "Pause familiale : fin"
+    has_date: true
+    has_time: true
+    icon: mdi:clock-end
+
+input_text:
+  # Ce que la pause a changé, pour le rétablir à la fin (JSON) :
+  #   v = appareils MDM verrouillés par la pause, i = appareils coupés par la pause,
+  #   m = minutes restantes des minuteurs Internet suspendus, s = sessions arrêtées par la pause
+  pause_familiale_etat:
+    name: "Pause familiale : état à rétablir"
+    max: 255
+    icon: mdi:content-save-outline
+
+input_number:
+  pause_familiale_duree:
+    name: "Pause familiale : autre durée"
+    min: 5
+    max: 240
+    step: 5
+    unit_of_measurement: min
+    mode: box
+    icon: mdi:timer-cog-outline
+
+---
+# ---------------------------------------------------------------- scripts (scripts.yaml)
+# ---------------------------------------------------------------- script.pause_familiale
+# Champs : duree (minutes depuis maintenant ; absent = input_number.pause_familiale_duree),
+#          prolonger (minutes ajoutées à la fin d'une pause en cours, ex. +15).
+# Si une pause est déjà en cours, seule l'heure de fin change (et le message du mode Perdu).
+pause_familiale:
+  alias: "Pause familiale : commencer / prolonger"
+  icon: mdi:silverware-fork-knife
+  mode: queued
+  max: 3
+  fields:
+    duree:
+      name: Durée (min)
+      selector: {number: {min: 5, max: 240, step: 5, unit_of_measurement: min}}
+    prolonger:
+      name: Prolonger de (min)
+      selector: {number: {min: 5, max: 120, step: 5, unit_of_measurement: min}}
+  variables:
+    mdm_tous:
+      ipad_cyril: {prenom: Cyril}
+      iphone_tristan: {prenom: Tristan}
+    internet_tous:
+      iphone_elias: {nom: "iPhone Elias", ip: 192.168.10.99}
+      switch: {nom: "Switch", ip: 192.168.10.92}
+      apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
+    # Appareils cochés dans la liste
+    mdm: >-
+      {% set ns = namespace(d={}) %}
+      {% for a in mdm_tous %}{% if is_state('input_boolean.pause_familiale_inclure_' ~ a, 'on') %}{% set ns.d = dict(ns.d, **{a: mdm_tous[a]}) %}{% endif %}{% endfor %}
+      {{ ns.d }}
+    internet: >-
+      {% set ns = namespace(d={}) %}
+      {% for a in internet_tous %}{% if is_state('input_boolean.pause_familiale_inclure_' ~ a, 'on') %}{% set ns.d = dict(ns.d, **{a: internet_tous[a]}) %}{% endif %}{% endfor %}
+      {{ ns.d }}
+    en_cours: "{{ is_state('input_boolean.pause_familiale', 'on') }}"
+    fin_actuelle: "{{ as_timestamp(states('input_datetime.pause_familiale_fin'), 0) }}"
+    fin: >-
+      {% if prolonger is defined and prolonger and en_cours %}
+        {{ ([fin_actuelle, now().timestamp()] | max + (prolonger | int) * 60) | int }}
+      {% else %}
+        {{ (now().timestamp() + (duree if duree is defined and duree else states('input_number.pause_familiale_duree')) | int(30) * 60) | int }}
+      {% endif %}
+    heure: "{{ fin | int | timestamp_custom('%H:%M') }}"
+    message: "Pause familiale 🍽️ jusqu'à {{ heure }}"
+  sequence:
+    - if: "{{ not en_cours and mdm | length + internet | length == 0 }}"
+      then:
+        - action: script.notifier_parents
+          data: {title: "Pause familiale", message: "Aucun appareil coché dans la liste : rien n'a été fait."}
+        - stop: "Aucun appareil coché"
+    - action: input_datetime.set_datetime
+      target: {entity_id: input_datetime.pause_familiale_fin}
+      data: {timestamp: "{{ fin }}"}
+
+    # Pause déjà en cours : nouveau message sur les appareils verrouillés par la pause, et c'est tout
+    - if: "{{ en_cours }}"
+      then:
+        - variables:
+            etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
+        - repeat:
+            for_each: "{{ etat.v | default([]) }}"
+            sequence:
+              - action: script.mdm_mode_perdu
+                continue_on_error: true
+                data: {appareil: "{{ repeat.item }}", verrouiller: true, message: "{{ message }}"}
+        - action: script.notifier_parents
+          data: {title: "⏸ Pause familiale prolongée", message: "Jusqu'à {{ heure }}."}
+        - stop: "Pause prolongée"
+
+    # Photo de l'état avant la pause : on ne rétablira que ce que la pause change
+    - variables:
+        sessions: >-
+          {% set ns = namespace(l=[]) %}
+          {% for a in mdm %}{% if is_state('input_boolean.temps_ecran_' ~ a ~ '_session', 'on') %}{% set ns.l = ns.l + [a] %}{% endif %}{% endfor %}
+          {{ ns.l }}
+        a_verrouiller: >-
+          {% set ns = namespace(l=[]) %}
+          {% for a in mdm %}{% if not is_state('input_boolean.mdm_' ~ a ~ '_verrouille', 'on') %}{% set ns.l = ns.l + [a] %}{% endif %}{% endfor %}
+          {{ ns.l }}
+        minuteurs: >-
+          {% set ns = namespace(d={}) %}
+          {% for a in internet %}{% set t = 'timer.temps_ecran_' ~ a %}
+            {% if is_state(t, 'active') and state_attr(t, 'finishes_at') %}
+              {% set ns.d = dict(ns.d, **{a: [1, ((as_timestamp(state_attr(t, 'finishes_at')) - now().timestamp()) / 60) | round(0, 'ceil') | int] | max}) %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.d }}
+        a_couper: >-
+          {% set ns = namespace(l=[]) %}
+          {% for a in internet %}{% if is_state('switch.internet_' ~ a, 'on') %}{% set ns.l = ns.l + [a] %}{% endif %}{% endfor %}
+          {{ ns.l }}
+    - action: input_text.set_value
+      target: {entity_id: input_text.pause_familiale_etat}
+      data:
+        value: "{{ {'v': a_verrouiller, 'i': a_couper, 'm': minuteurs, 's': sessions} | to_json }}"
+    - action: input_boolean.turn_on
+      target: {entity_id: input_boolean.pause_familiale}
+
+    # 1. Arrêter les sessions (le décompte s'arrête, le temps restant est gardé). Avant le mode Perdu, pour que
+    #    l'iPad/iPhone encore déverrouillé accepte le profil mode réduit (sinon NotNow).
+    - repeat:
+        for_each: "{{ sessions }}"
+        sequence:
+          - action: script.temps_ecran_session
+            continue_on_error: true
+            data: {appareil: "{{ repeat.item }}", demarrer: false}
+    - if: "{{ sessions | length > 0 }}"
+      then:
+        - delay: {seconds: 5}
+
+    # 2. Mode Perdu sur les appareils MDM (même ceux déjà verrouillés : le message affiche l'heure de fin)
+    - repeat:
+        for_each: "{{ mdm | list }}"
+        sequence:
+          - action: script.mdm_mode_perdu
+            continue_on_error: true
+            data: {appareil: "{{ repeat.item }}", verrouiller: true, message: "{{ message }}"}
+
+    # 3. Internet coupé pour les appareils sans MDM ; minuteurs suspendus (relancés à la fin)
+    - repeat:
+        for_each: "{{ minuteurs | list }}"
+        sequence:
+          - action: timer.cancel
+            target: {entity_id: "timer.temps_ecran_{{ repeat.item }}"}
+    - if: "{{ a_couper | length > 0 }}"
+      then:
+        - action: script.internet_appareil
+          continue_on_error: true
+          data:
+            ip: "{% for a in a_couper %}{{ internet[a].ip }}{{ ',' if not loop.last }}{% endfor %}"
+            bloquer: true
+
+    - action: script.notifier_parents
+      data:
+        title: "⏸ Pause familiale jusqu'à {{ heure }}"
+        message: >-
+          {% if mdm %}Verrouillés : {% for a in mdm %}{{ mdm[a].prenom }}{{ ', ' if not loop.last }}{% endfor %}{% if sessions %} (session arrêtée, temps restant gardé){% endif %}. {% endif %}
+          {% if a_couper %}Internet coupé : {% for a in a_couper %}{{ internet[a].nom }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}
+
+# ---------------------------------------------------------------- script.pause_familiale_fin
+# Champ raison : « fin » (heure atteinte, automation) ou « annulee » (bouton Terminer, défaut).
+pause_familiale_fin:
+  alias: "Pause familiale : terminer"
+  icon: mdi:play-circle-outline
+  mode: single
+  fields:
+    raison:
+      name: Raison
+      selector: {select: {options: [annulee, fin]}}
+  variables:
+    mdm:
+      ipad_cyril: {prenom: Cyril, sensor: sensor.ipad_cyril_temps_restant}
+      iphone_tristan: {prenom: Tristan, sensor: sensor.iphone_tristan_temps_restant}
+    # Tous les appareils (pour les noms et IP) : seul l'état enregistré au début de la pause décide de ce qui est rétabli,
+    # même si la liste cochée a changé depuis
+    internet:
+      iphone_elias: {nom: "iPhone Elias", ip: 192.168.10.99}
+      switch: {nom: "Switch", ip: 192.168.10.92}
+      apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
+    etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
+  sequence:
+    - condition: state
+      entity_id: input_boolean.pause_familiale
+      state: "on"
+    # D'abord l'interrupteur : la garde ne doit plus réagir pendant qu'on rétablit
+    - action: input_boolean.turn_off
+      target: {entity_id: input_boolean.pause_familiale}
+
+    - repeat:
+        for_each: "{{ etat.v | default([]) }}"
+        sequence:
+          - action: script.mdm_mode_perdu
+            continue_on_error: true
+            data: {appareil: "{{ repeat.item }}", verrouiller: false}
+
+    # Internet : rétablir ce que la pause a coupé, sauf les appareils dont le minuteur doit reprendre
+    # (script.minuteur_appareil rouvre Internet lui-même)
+    - variables:
+        minuteurs: "{{ etat.m | default({}) }}"
+        a_retablir: "{{ etat.i | default([]) | reject('in', minuteurs) | list }}"
+    - if: "{{ a_retablir | length > 0 }}"
+      then:
+        - action: script.internet_appareil
+          continue_on_error: true
+          data:
+            ip: "{% for a in a_retablir %}{{ internet[a].ip }}{{ ',' if not loop.last }}{% endfor %}"
+            bloquer: false
+    - repeat:
+        for_each: "{{ minuteurs | list }}"
+        sequence:
+          # L'Apple TV a son propre script de minuteur
+          - action: "{{ 'script.appletv_minuteur' if repeat.item == 'apple_tv' else 'script.minuteur_appareil' }}"
+            continue_on_error: true
+            data: >-
+              {% if repeat.item == 'apple_tv' %}{{ {'minutes': minuteurs[repeat.item] | int(1)} }}{% else %}{{ {'appareil': repeat.item, 'minutes': minuteurs[repeat.item] | int(1)} }}{% endif %}
+
+    - action: input_text.set_value
+      target: {entity_id: input_text.pause_familiale_etat}
+      data: {value: ""}
+
+    - action: script.notifier_parents
+      data:
+        title: "▶ Pause familiale terminée{{ '' if raison | default('annulee') == 'fin' else ' (avant l’heure)' }}"
+        message: >-
+          Appareils débloqués (code de l'appareil demandé).
+          {% for a in etat.s | default([]) if a in mdm %}{{ mdm[a].prenom }} peut relancer sa session depuis « Mon temps » (reste {{ states(mdm[a].sensor) | int(0) }} min). {% endfor %}
+          {% for a in minuteurs %}{{ internet[a].nom }} : minuteur relancé ({{ minuteurs[a] }} min). {% endfor %}
+
+---
+# ---------------------------------------------------------------- automations (automations.yaml)
+# ---------------------------------------------------------------- automation pause_familiale_minuteur
+# Fin à l'heure prévue. Le démarrage de HA et la vérification toutes les 5 min couvrent un redémarrage
+# pendant la pause (input_boolean / input_datetime / input_text gardent leur état).
+- alias: "Pause familiale : fin à l'heure"
+  id: pause_familiale_minuteur
+  mode: single
+  triggers:
+    - trigger: time
+      at: input_datetime.pause_familiale_fin
+    - trigger: homeassistant
+      event: start
+    - trigger: time_pattern
+      minutes: "/5"
+  conditions:
+    - condition: state
+      entity_id: input_boolean.pause_familiale
+      state: "on"
+    - condition: template
+      value_template: "{{ now().timestamp() >= as_timestamp(states('input_datetime.pause_familiale_fin'), 0) - 5 }}"
+  actions:
+    - action: script.pause_familiale_fin
+      data: {raison: fin}
+
+# ---------------------------------------------------------------- automation pause_familiale_garde
+# Une session démarrée pendant la pause (icône « Mon temps », HA) lève le mode Perdu : on l'arrête et on reverrouille.
+# Pour libérer un seul enfant pendant la pause : « Débloquer » sur sa carte (mode Perdu levé, pas de session).
+- alias: "Pause familiale : pas de session pendant la pause"
+  id: pause_familiale_garde
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id:
+        - input_boolean.temps_ecran_ipad_cyril_session
+        - input_boolean.temps_ecran_iphone_tristan_session
+      to: "on"
+  conditions:
+    - condition: state
+      entity_id: input_boolean.pause_familiale
+      state: "on"
+    # Seulement pour un appareil coché dans la liste
+    - condition: template
+      value_template: "{{ is_state('input_boolean.pause_familiale_inclure_' ~ trigger.entity_id.replace('input_boolean.temps_ecran_', '').replace('_session', ''), 'on') }}"
+  variables:
+    appareil: "{{ trigger.entity_id | replace('input_boolean.temps_ecran_', '') | replace('_session', '') }}"
+    noms: {ipad_cyril: "l'iPad de Cyril", iphone_tristan: "l'iPhone de Tristan"}
+    heure: "{{ as_timestamp(states('input_datetime.pause_familiale_fin'), 0) | timestamp_custom('%H:%M') }}"
+  actions:
+    - action: script.temps_ecran_session
+      data: {appareil: "{{ appareil }}", demarrer: false}
+    - delay: {seconds: 5}
+    - action: script.mdm_mode_perdu
+      data: {appareil: "{{ appareil }}", verrouiller: true, message: "Pause familiale 🍽️ jusqu'à {{ heure }}"}
+    - action: script.notifier_parents
+      data:
+        message: "Session refusée sur {{ noms[appareil] | default(appareil) }} : pause familiale jusqu'à {{ heure }}."
