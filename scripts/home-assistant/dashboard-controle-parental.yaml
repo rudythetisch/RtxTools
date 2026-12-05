@@ -13,7 +13,7 @@ cards:
   - type: custom:mushroom-template-card
     entity: input_boolean.pause_familiale
     primary: Pause familiale
-    secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ En cours jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille l''iPad de Cyril et l''iPhone de Tristan, coupe Internet de l''iPhone d''Elias et de la Switch{% endif %}'
+    secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ En cours jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
     icon: mdi:silverware-fork-knife
     icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
     tap_action:
@@ -127,6 +127,24 @@ cards:
             raison: annulee
           confirmation:
             text: Terminer la pause familiale maintenant ?
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+    - type: section
+      label: Appareils concernés (modifiable hors pause ; iPad / iPhones = mode Perdu, sans MDM = Internet coupé)
+    - entity: input_boolean.pause_familiale_inclure_ipad_cyril
+      name: iPad de Cyril
+    - entity: input_boolean.pause_familiale_inclure_iphone_tristan
+      name: iPhone de Tristan
+    - entity: input_boolean.pause_familiale_inclure_iphone_elias
+      name: iPhone d'Elias
+    - entity: input_boolean.pause_familiale_inclure_switch
+      name: Switch
+    - entity: input_boolean.pause_familiale_inclure_apple_tv
+      name: Apple TV
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; }'
   card_mod:
     style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
 - type: custom:vertical-stack-in-card

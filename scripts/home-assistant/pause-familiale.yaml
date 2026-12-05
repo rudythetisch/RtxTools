@@ -19,15 +19,35 @@
 # 3. Automations pause_familiale_minuteur et pause_familiale_garde (API config/automation/config/<id>).
 # 4. Carte « Pause familiale » en tête de la vue controle-parental : dashboard-controle-parental.yaml.
 #
-# Appareils concernés : variables `mdm` et `internet` de script.pause_familiale (l'Apple TV n'y est pas : TV
-# familiale). Quand l'iPhone d'Elias passera au MDM, le déplacer de `internet` vers `mdm` dans les deux scripts
-# et dans les déclencheurs de pause_familiale_garde.
+# Appareils concernés : liste de cases à cocher (input_boolean.pause_familiale_inclure_<appareil>), affichée sur la
+# carte « Pause familiale » du dashboard. Par défaut cochés : iPad de Cyril, iPhone de Tristan, iPhone d'Elias ;
+# décochés : Switch, Apple TV. Après création des helpers, les trois premiers sont à passer à « on » une fois
+# (pas de `initial:` : il écraserait le choix de Rudy à chaque redémarrage de HA). Le choix est mémorisé.
+# Les appareils MDM (mode Perdu) sont dans `mdm_tous`, les autres (Internet coupé) dans `internet_tous`. Quand
+# l'iPhone d'Elias passera au MDM, le déplacer de `internet_tous` vers `mdm_tous` dans les deux scripts et
+# ajouter sa session aux déclencheurs de pause_familiale_garde.
 
 # ---------------------------------------------------------------- configuration.yaml
 input_boolean:
   pause_familiale:
     name: "Pause familiale en cours"
     icon: mdi:silverware-fork-knife
+  # Cases à cocher : appareils concernés par la pause (à mettre à on une fois : ipad_cyril, iphone_tristan, iphone_elias)
+  pause_familiale_inclure_ipad_cyril:
+    name: "Pause : iPad de Cyril"
+    icon: mdi:tablet
+  pause_familiale_inclure_iphone_tristan:
+    name: "Pause : iPhone de Tristan"
+    icon: mdi:cellphone
+  pause_familiale_inclure_iphone_elias:
+    name: "Pause : iPhone d'Elias"
+    icon: mdi:cellphone
+  pause_familiale_inclure_switch:
+    name: "Pause : Switch"
+    icon: mdi:nintendo-switch
+  pause_familiale_inclure_apple_tv:
+    name: "Pause : Apple TV"
+    icon: mdi:apple
 
 input_datetime:
   pause_familiale_fin:
@@ -74,12 +94,22 @@ pause_familiale:
       name: Prolonger de (min)
       selector: {number: {min: 5, max: 120, step: 5, unit_of_measurement: min}}
   variables:
-    mdm:
+    mdm_tous:
       ipad_cyril: {prenom: Cyril}
       iphone_tristan: {prenom: Tristan}
-    internet:
+    internet_tous:
       iphone_elias: {nom: "iPhone Elias", ip: 192.168.10.99}
       switch: {nom: "Switch", ip: 192.168.10.92}
+      apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
+    # Appareils cochés dans la liste
+    mdm: >-
+      {% set ns = namespace(d={}) %}
+      {% for a in mdm_tous %}{% if is_state('input_boolean.pause_familiale_inclure_' ~ a, 'on') %}{% set ns.d = dict(ns.d, **{a: mdm_tous[a]}) %}{% endif %}{% endfor %}
+      {{ ns.d }}
+    internet: >-
+      {% set ns = namespace(d={}) %}
+      {% for a in internet_tous %}{% if is_state('input_boolean.pause_familiale_inclure_' ~ a, 'on') %}{% set ns.d = dict(ns.d, **{a: internet_tous[a]}) %}{% endif %}{% endfor %}
+      {{ ns.d }}
     en_cours: "{{ is_state('input_boolean.pause_familiale', 'on') }}"
     fin_actuelle: "{{ as_timestamp(states('input_datetime.pause_familiale_fin'), 0) }}"
     fin: >-
@@ -91,6 +121,11 @@ pause_familiale:
     heure: "{{ fin | int | timestamp_custom('%H:%M') }}"
     message: "Pause familiale 🍽️ jusqu'à {{ heure }}"
   sequence:
+    - if: "{{ not en_cours and mdm | length + internet | length == 0 }}"
+      then:
+        - action: script.notifier_parents
+          data: {title: "Pause familiale", message: "Aucun appareil coché dans la liste : rien n'a été fait."}
+        - stop: "Aucun appareil coché"
     - action: input_datetime.set_datetime
       target: {entity_id: input_datetime.pause_familiale_fin}
       data: {timestamp: "{{ fin }}"}
@@ -177,7 +212,7 @@ pause_familiale:
       data:
         title: "⏸ Pause familiale jusqu'à {{ heure }}"
         message: >-
-          {{ mdm.values() | map(attribute='prenom') | join(' et ') }} : appareils verrouillés{% if sessions %} (session arrêtée, temps restant gardé){% endif %}.
+          {% if mdm %}Verrouillés : {% for a in mdm %}{{ mdm[a].prenom }}{{ ', ' if not loop.last }}{% endfor %}{% if sessions %} (session arrêtée, temps restant gardé){% endif %}. {% endif %}
           {% if a_couper %}Internet coupé : {% for a in a_couper %}{{ internet[a].nom }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}
 
 # ---------------------------------------------------------------- script.pause_familiale_fin
@@ -194,9 +229,12 @@ pause_familiale_fin:
     mdm:
       ipad_cyril: {prenom: Cyril, sensor: sensor.ipad_cyril_temps_restant}
       iphone_tristan: {prenom: Tristan, sensor: sensor.iphone_tristan_temps_restant}
+    # Tous les appareils (pour les noms et IP) : seul l'état enregistré au début de la pause décide de ce qui est rétabli,
+    # même si la liste cochée a changé depuis
     internet:
       iphone_elias: {nom: "iPhone Elias", ip: 192.168.10.99}
       switch: {nom: "Switch", ip: 192.168.10.92}
+      apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
   sequence:
     - condition: state
@@ -228,9 +266,11 @@ pause_familiale_fin:
     - repeat:
         for_each: "{{ minuteurs | list }}"
         sequence:
-          - action: script.minuteur_appareil
+          # L'Apple TV a son propre script de minuteur
+          - action: "{{ 'script.appletv_minuteur' if repeat.item == 'apple_tv' else 'script.minuteur_appareil' }}"
             continue_on_error: true
-            data: {appareil: "{{ repeat.item }}", minutes: "{{ minuteurs[repeat.item] | int(1) }}"}
+            data: >-
+              {% if repeat.item == 'apple_tv' %}{{ {'minutes': minuteurs[repeat.item] | int(1)} }}{% else %}{{ {'appareil': repeat.item, 'minutes': minuteurs[repeat.item] | int(1)} }}{% endif %}
 
     - action: input_text.set_value
       target: {entity_id: input_text.pause_familiale_etat}
@@ -285,6 +325,9 @@ pause_familiale_fin:
     - condition: state
       entity_id: input_boolean.pause_familiale
       state: "on"
+    # Seulement pour un appareil coché dans la liste
+    - condition: template
+      value_template: "{{ is_state('input_boolean.pause_familiale_inclure_' ~ trigger.entity_id.replace('input_boolean.temps_ecran_', '').replace('_session', ''), 'on') }}"
   variables:
     appareil: "{{ trigger.entity_id | replace('input_boolean.temps_ecran_', '') | replace('_session', '') }}"
     noms: {ipad_cyril: "l'iPad de Cyril", iphone_tristan: "l'iPhone de Tristan"}
