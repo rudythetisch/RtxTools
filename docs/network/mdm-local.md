@@ -193,6 +193,8 @@ cd /opt/mdm-pilote
 
 Éditer la liste `MASQUEES` (exceptions par appareil : `visibles` dans `APPAREILS`), ou `AUTORISEES_REDUIT` pour le mode réduit, dans `make-restrictions.py`, puis `python3 make-restrictions.py [appareil]` et renvoyer `InstallProfile` du fichier de l'appareil (même identifiant : le profil est remplacé). Le script régénère tous les fichiers demandés avec de nouveaux UUID : sans changement de contenu, inutile de les repousser. Pour le mode réduit, recopier aussi `base64 -w0 profiles/restrictions-reduit.mobileconfig` dans la variable `profil_b64` de `script.mdm_mode_reduit`. Bundle IDs des apps tierces : `InstalledApplicationList`.
 
+Par appareil, dans `APPAREILS` : `masquees_en_plus` masque d'autres apps (tierces comprises) dans ses restrictions de base, `reduit_en_plus` ajoute des apps autorisées en mode réduit. Avec `reduit_en_plus`, le script génère en plus `profiles/restrictions-reduit-<appareil>.mobileconfig` (même identifiant `be.tixhon.mdm.restrictions.reduit`, donc même retrait) ; `reconcilier.py` l'installe à la place du profil commun s'il existe, et `script.mdm_mode_reduit` doit envoyer ce fichier-là pour cet appareil (base64 propre à l'appareil). iPhone d'Elias (2026-12-06, choix de Rudy) : Contacts et Plans visibles, SumUp Business masquée (pas désinstallée), Bitwarden et JBL One autorisées aussi en mode réduit ; Chrome et Gmail non autorisés en mode réduit.
+
 ### Ajouter un appareil (iPhone d'Elias)
 
 1. **Sauvegarde iCloud** de l'appareil, puis désactiver « Localiser ».

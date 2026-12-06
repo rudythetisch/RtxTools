@@ -12,6 +12,11 @@ UDIDS = {"ipad_cyril": "c13bcaeb74adfff09b2bead35a27d64591aed05f",
          "iphone_tristan": "00008020-0010784C2690003A"}
 IDENT = "be.tixhon.mdm.restrictions.reduit"
 PROFIL = here / "profiles" / "restrictions-reduit.mobileconfig"
+
+def profil(app):
+    """Mode réduit propre à l'appareil (apps en plus, voir make-restrictions.py) s'il existe, sinon le commun."""
+    propre = here / "profiles" / f"restrictions-reduit-{app}.mobileconfig"
+    return propre if propre.exists() else PROFIL
 QUEUE = here / "data" / "nanomdm-dbkv" / "queue"
 ETAT = here / "data" / "portail-etat.json"
 AUTH = "Basic " + base64.b64encode(f"nanomdm:{env['NANOMDM_API_KEY']}".encode()).decode()
@@ -74,7 +79,7 @@ def main():
         if voulu == present:
             continue
         if voulu:
-            r = commande(udid, {"RequestType": "InstallProfile", "Payload": PROFIL.read_bytes()})
+            r = commande(udid, {"RequestType": "InstallProfile", "Payload": profil(app).read_bytes()})
         else:
             r = commande(udid, {"RequestType": "RemoveProfile", "Identifier": IDENT})
         log(app, ("installation" if voulu else "retrait"), "du mode réduit (écart corrigé) :", r.get("Status"))
