@@ -60,9 +60,9 @@ Contexte : étape suivante du [[network/mdm-local|MDM local]], après l'iPad de 
 | Gmail | `com.google.Gmail` | compte Google |
 | Google Chrome | `com.google.chrome.ios` | compte Google |
 | RTBF Auvio | `be.rtbf.auvio` | — |
-| Bitwarden | `com.8bit.bitwarden` | coffre synchronisé |
-| JBL One | `com.jbl.oneapp` | — |
-| SumUp Business | `com.sumup.merchant` | ⚠️ app de paiement professionnelle, à vérifier |
+| Bitwarden | `com.8bit.bitwarden` | coffre synchronisé ; autorisée aussi en mode réduit (2026-12-06) |
+| JBL One | `com.jbl.oneapp` | autorisée aussi en mode réduit (2026-12-06) |
+| SumUp Business | `com.sumup.merchant` | ⚠️ app de paiement professionnelle ; masquée par le MDM depuis le 2026-12-06 (choix de Rudy, pas désinstallée) |
 | TimeWarp Scan | `com.timewarp.scan.bluelinefiltertiktok.free` | — |
 | Silly Fun Smile Live Wallpaper | `com.silly.fun.smile.live.wallpaper` | 📌 noté par Rudy (2026-12-06) : à réinstaller après l'effacement, son fond d'écran est à refaire |
 | Amazon Luna (web app) | `com.apple.WebKit.PushBundle.298B78FE…` | — |
@@ -73,3 +73,7 @@ Contexte : étape suivante du [[network/mdm-local|MDM local]], après l'iPad de 
 - Localiser activé ou non (Réglages → nom → Localiser).
 - Temps d'écran et restrictions de contenu du compte (Réglages → Temps d'écran).
 - Comptes de jeux liés à un compte en ligne (tableau ci-dessus).
+
+## Sous MDM (2026-12-06)
+
+Supervisé (Configurator) et inscrit au MDM Maison, IP .99 sur la MAC matérielle `54:eb:e9:ba:c2:ea`. Restrictions, mode réduit et Home Assistant : voir [[network/mdm-local|MDM local]].

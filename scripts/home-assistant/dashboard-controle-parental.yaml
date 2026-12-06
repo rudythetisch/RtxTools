@@ -319,9 +319,9 @@ cards:
   - type: custom:mushroom-template-card
     entity: switch.internet_iphone_elias
     primary: iPhone Elias
-    secondary: '{% if is_state(''timer.temps_ecran_iphone_elias'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_iphone_elias'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_iphone_elias'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
+    secondary: '{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.iphone_elias_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.iphone_elias_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_iphone_elias'',''on'') else ''Internet coupé'' }}'
     icon: mdi:cellphone
-    icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_iphone_elias'',''active'') else (''green'' if is_state(''switch.internet_iphone_elias'',''on'') else ''red'') }}'
+    icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else (''red'' if is_state(''switch.internet_iphone_elias'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''green'')) }}'
     tap_action:
       action: none
     hold_action:
@@ -332,32 +332,56 @@ cards:
     alignment: center
     chips:
     - type: template
-      icon: mdi:timer-play-outline
-      content: 30 min
+      entity: input_boolean.temps_ecran_iphone_elias_session
+      icon: '{{ ''mdi:stop-circle-outline'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''mdi:play-circle-outline'' }}'
+      icon_color: '{{ ''red'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''green'' }}'
+      content: '{{ ''Fin de session'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''Session'' }}'
       tap_action:
         action: perform-action
-        perform_action: script.minuteur_appareil
+        perform_action: script.temps_ecran_basculer
         data:
+          appareil: iphone_elias
+    - type: template
+      icon: mdi:timer-plus-outline
+      content: '+15'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_ajouter
+        data:
+          appareil: iphone_elias
+          minutes: 15
+    - type: template
+      icon: mdi:timer-plus-outline
+      content: '+30'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_ajouter
+        data:
+          appareil: iphone_elias
           minutes: 30
-          appareil: iphone_elias
     - type: template
-      icon: mdi:timer-play-outline
-      content: 1 h
+      icon: mdi:timer-plus-outline
+      content: '+60'
       tap_action:
         action: perform-action
-        perform_action: script.minuteur_appareil
+        perform_action: script.temps_ecran_ajouter
         data:
+          appareil: iphone_elias
           minutes: 60
-          appareil: iphone_elias
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
     - type: template
-      icon: mdi:timer-play-outline
-      content: 2 h
+      entity: switch.verrouillage_iphone_elias
+      icon: '{{ ''mdi:lock-open-variant'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''mdi:cellphone-lock'' }}'
+      icon_color: '{{ ''green'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''deep-purple'' }}'
+      content: '{{ ''Débloquer'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''Verrouiller'' }}'
       tap_action:
-        action: perform-action
-        perform_action: script.minuteur_appareil
-        data:
-          minutes: 120
-          appareil: iphone_elias
+        action: toggle
+        confirmation:
+          text: Verrouiller / débloquer l'iPhone d'Elias (mode Perdu, écran bloqué) ?
+      hold_action:
+        action: more-info
     - type: template
       entity: switch.internet_iphone_elias
       icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_iphone_elias'',''on'') else ''mdi:wifi-off'' }}'
@@ -371,6 +395,92 @@ cards:
         action: more-info
   card_mod:
     style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_text.temps_ecran_iphone_elias_demande
+    state_not: ''
+  - condition: state
+    entity: input_text.temps_ecran_iphone_elias_demande
+    state_not: unknown
+  - condition: state
+    entity: input_text.temps_ecran_iphone_elias_demande
+    state_not: unavailable
+  card:
+    type: custom:vertical-stack-in-card
+    cards:
+    - type: custom:mushroom-template-card
+      primary: 🙋 Demande de temps en attente
+      secondary: Elias attend ta réponse · il lui reste {{ (states('sensor.iphone_elias_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.iphone_elias_temps_restant')|int(0)) % 60) }}
+      icon: mdi:hand-wave
+      icon_color: orange
+      multiline_secondary: true
+      tap_action:
+        action: none
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; }'
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        icon: mdi:timer-plus-outline
+        content: +15 min
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: iphone_elias
+            choix: M15
+      - type: template
+        icon: mdi:timer-plus-outline
+        content: +30 min
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: iphone_elias
+            choix: M30
+      - type: template
+        icon: mdi:timer-plus-outline
+        content: +1 h
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: iphone_elias
+            choix: M60
+      - type: template
+        icon: mdi:close-circle-outline
+        content: Refuser
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: iphone_elias
+            choix: NON
+        icon_color: red
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.temps_ecran_demande_autre
+        name: Autre durée (min)
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; }'
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        icon: mdi:check-circle-outline
+        content: Donner
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_repondre_demande
+          data:
+            appareil: iphone_elias
+            choix: AUTRE
+        icon_color: green
+    card_mod:
+      style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.10); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
 - type: custom:vertical-stack-in-card
   cards:
   - type: custom:mushroom-template-card
@@ -720,7 +830,7 @@ cards:
 # --- Carte de l'Accueil (views[0], remplace l'ancienne carte « Temps d'écran ») ---
 # type: custom:mushroom-template-card
 # primary: Contrôle parental
-# secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}⏸ Pause familiale jusqu''à {{ as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) | timestamp_custom(''%H:%M'') }} · {% endif %}{% set c = (1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) %}{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 iPad verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') %}▶ Cyril en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 iPhone Tristan verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') %}▶ Tristan en session · {% endif %}{{ ''Internet OK partout'' if c == 0 else (c ~ '' appareil(s) coupé(s)'') }}'
+# secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}⏸ Pause familiale jusqu''à {{ as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) | timestamp_custom(''%H:%M'') }} · {% endif %}{% set c = (1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) %}{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 iPad verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') %}▶ Cyril en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 iPhone Tristan verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') %}▶ Tristan en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 iPhone Elias verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') %}▶ Elias en session · {% endif %}{{ ''Internet OK partout'' if c == 0 else (c ~ '' appareil(s) coupé(s)'') }}'
 # icon: mdi:human-male-child
 # icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''red'' if ((1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0)) > 0 else ''purple'' }}'
 # tap_action:

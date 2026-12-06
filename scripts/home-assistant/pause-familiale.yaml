@@ -2,9 +2,9 @@
 # (repas, sortie, etc.), puis tout remettre comme avant. Voir docs/network/mdm-local.md, section « Pause familiale ».
 #
 # Ce que fait la pause :
-#   - appareils MDM (iPad Cyril, iPhone Tristan) : session en cours arrêtée (temps restant conservé, le décompte
+#   - appareils MDM (iPad Cyril, iPhone Tristan, iPhone Elias) : session en cours arrêtée (temps restant conservé, le décompte
 #     s'arrête), puis mode Perdu avec le message « Pause familiale jusqu'à HH:MM » ;
-#   - appareils sans MDM (iPhone Elias, Switch) : Internet coupé (pfSense). Un minuteur Internet en cours est
+#   - appareils sans MDM (Switch, Apple TV) : Internet coupé (pfSense). Un minuteur Internet en cours est
 #     suspendu et relancé à la fin avec le temps qu'il lui restait.
 #   - à la fin (heure atteinte ou « Terminer ») : seul ce que la pause a changé est rétabli. Un appareil déjà
 #     verrouillé ou déjà coupé avant la pause le reste. Les sessions ne redémarrent pas toutes seules (le repas
@@ -23,9 +23,8 @@
 # carte « Pause familiale » du dashboard. Par défaut cochés : iPad de Cyril, iPhone de Tristan, iPhone d'Elias ;
 # décochés : Switch, Apple TV. Après création des helpers, les trois premiers sont à passer à « on » une fois
 # (pas de `initial:` : il écraserait le choix de Rudy à chaque redémarrage de HA). Le choix est mémorisé.
-# Les appareils MDM (mode Perdu) sont dans `mdm_tous`, les autres (Internet coupé) dans `internet_tous`. Quand
-# l'iPhone d'Elias passera au MDM, le déplacer de `internet_tous` vers `mdm_tous` dans les deux scripts et
-# ajouter sa session aux déclencheurs de pause_familiale_garde.
+# Les appareils MDM (mode Perdu) sont dans `mdm_tous`, les autres (Internet coupé) dans `internet_tous`.
+# L'iPhone d'Elias est passé au MDM le 2026-12-06 (déplacé dans `mdm_tous`, session ajoutée à pause_familiale_garde).
 
 # ---------------------------------------------------------------- configuration.yaml
 input_boolean:
@@ -97,8 +96,8 @@ pause_familiale:
     mdm_tous:
       ipad_cyril: {prenom: Cyril}
       iphone_tristan: {prenom: Tristan}
+      iphone_elias: {prenom: Elias}
     internet_tous:
-      iphone_elias: {nom: "iPhone Elias", ip: 192.168.10.99}
       switch: {nom: "Switch", ip: 192.168.10.92}
       apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     # Appareils cochés dans la liste
@@ -229,10 +228,10 @@ pause_familiale_fin:
     mdm:
       ipad_cyril: {prenom: Cyril, sensor: sensor.ipad_cyril_temps_restant}
       iphone_tristan: {prenom: Tristan, sensor: sensor.iphone_tristan_temps_restant}
+      iphone_elias: {prenom: Elias, sensor: sensor.iphone_elias_temps_restant}
     # Tous les appareils (pour les noms et IP) : seul l'état enregistré au début de la pause décide de ce qui est rétabli,
     # même si la liste cochée a changé depuis
     internet:
-      iphone_elias: {nom: "iPhone Elias", ip: 192.168.10.99}
       switch: {nom: "Switch", ip: 192.168.10.92}
       apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
@@ -320,6 +319,7 @@ pause_familiale_fin:
       entity_id:
         - input_boolean.temps_ecran_ipad_cyril_session
         - input_boolean.temps_ecran_iphone_tristan_session
+        - input_boolean.temps_ecran_iphone_elias_session
       to: "on"
   conditions:
     - condition: state
@@ -330,7 +330,7 @@ pause_familiale_fin:
       value_template: "{{ is_state('input_boolean.pause_familiale_inclure_' ~ trigger.entity_id.replace('input_boolean.temps_ecran_', '').replace('_session', ''), 'on') }}"
   variables:
     appareil: "{{ trigger.entity_id | replace('input_boolean.temps_ecran_', '') | replace('_session', '') }}"
-    noms: {ipad_cyril: "l'iPad de Cyril", iphone_tristan: "l'iPhone de Tristan"}
+    noms: {ipad_cyril: "l'iPad de Cyril", iphone_tristan: "l'iPhone de Tristan", iphone_elias: "l'iPhone d'Elias"}
     heure: "{{ as_timestamp(states('input_datetime.pause_familiale_fin'), 0) | timestamp_custom('%H:%M') }}"
   actions:
     - action: script.temps_ecran_session

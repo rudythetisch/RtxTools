@@ -2,7 +2,7 @@
 
 MDM auto-hébergé pour verrouiller et restreindre les appareils iOS des enfants, piloté depuis Home Assistant. Il complète la coupure Internet par pfSense ([[network/internet-appareils]]) : le MDM agit sur l'appareil lui-même, même en 4G.
 
-Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhone Xs de Tristan ajouté le 2026-12-05 (variante iPhone, voir [plus bas](#iphone-xs-de-tristan-2026-12-05)). iPhone d'Elias : pas encore (il faudra le superviser, donc l'effacer).
+Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhone Xs de Tristan ajouté le 2026-12-05 (variante iPhone, voir [plus bas](#iphone-xs-de-tristan-2026-12-05)). iPhone 14 Pro d'Elias ajouté le 2026-12-06 (même modèle que Tristan, avec un mode réduit propre à l'appareil).
 
 ## Ce que ça fait / ne fait pas
 
@@ -71,7 +71,7 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 |---|---|---|---|---|
 | iPad 5 Cyril (iOS 16.7.16, n° F9GTT2SHHLFC) | `c13bcaeb74adfff09b2bead35a27d64591aed05f` | .96 / `78:7b:8a:00:cc:94` (MAC matérielle, adresse privée désactivée) | ✅ | ✅ 2026-11-28 |
 | iPhone Xs Tristan (iOS 18.7.12) | `00008020-0010784C2690003A` | .97 / `f0:99:b6:3e:48:00` (MAC matérielle, adresse privée désactivée) | ✅ | ✅ 2026-12-05 |
-| iPhone 14 Pro Elias (iOS 27.2.1, n° CFCF4JY9PX, [[network/iphone-elias-identite\|fiche]]) | `00008120-0005444E36F3C01E` | .99 / `de:f0:14:39:bf:cd` (privée ; matérielle `54:eb:e9:ba:c2:ea`) | ❌ | ❌ |
+| iPhone 14 Pro Elias (iOS 27.2.1, n° CFCF4JY9PX, [[network/iphone-elias-identite\|fiche]]) | `00008120-0005444E36F3C01E` | .99 / `54:eb:e9:ba:c2:ea` (MAC matérielle, adresse privée désactivée ; ancienne privée `de:f0:14:39:bf:cd`) | ✅ | ✅ 2026-12-06 |
 
 ## Utilisation au quotidien (Home Assistant)
 
@@ -82,7 +82,7 @@ Accueil → tuile « Contrôle parental » (résumé : appareils coupés, iPad v
 - **Carte iPad Cyril** : état (« 🔒 Verrouillé », « ▶ Session » ou « ⏸ Mode réduit », temps restant, Internet). Ligne 1 : « Session » / « Fin de session », « +15 », « +30 », « +60 ». Ligne 2 : « Verrouiller » / « Débloquer » (mode Perdu immédiat), « Couper Internet » / « Rétablir Internet ». Pas de minuteur : les sessions le remplacent.
 - **Carte « 🙋 Demande de temps en attente »** (orange, sous la carte iPad, visible seulement si `input_text.temps_ecran_ipad_cyril_demande` n'est pas vide) : secours si la notification a disparu. « +15 min », « +30 min », « +1 h », « Refuser », ou une autre durée (`input_number.temps_ecran_demande_autre`) puis « Donner » ; tout passe par `script.temps_ecran_repondre_demande`.
 - **Carte iPhone Tristan** (depuis le 2026-12-05) : même modèle que la carte iPad Cyril (sessions, +15/+30/+60, Verrouiller / Débloquer, Internet), suivie de sa propre carte « Demande de temps en attente » (`input_text.temps_ecran_iphone_tristan_demande`). Plus de minuteurs.
-- **Cartes iPhone Elias, Apple TV, Switch** : état Internet (« ⏱ jusqu'à HH:MM » si minuteur), minuteurs 30 min / 1 h / 2 h et « Couper / Rétablir Internet ». L'iPhone d'Elias perdra ses minuteurs quand il passera au MDM.
+- **Cartes Apple TV, Switch** : état Internet (« ⏱ jusqu'à HH:MM » si minuteur), minuteurs 30 min / 1 h / 2 h et « Couper / Rétablir Internet ». L'iPhone d'Elias a depuis le 2026-12-06 une carte MDM comme celle de Tristan (session, temps, verrouillage, Internet), sans minuteurs.
 
 ### Temps d'écran par sessions
 
@@ -116,10 +116,10 @@ Une session lancée puis oubliée (iPad posé, écran éteint) consommait tout l
 Couper d'un coup tous les appareils des enfants pendant une durée choisie (repas, sortie…), puis tout remettre comme avant. **Pas encore appliqué dans HA** (helpers dans `configuration.yaml`, scripts, automations, carte). YAML : [scripts/home-assistant/pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml).
 
 - **Au début** (`script.pause_familiale`, champ `duree` en minutes, ou la valeur de `input_number.pause_familiale_duree`) :
-  - iPad de Cyril et iPhone de Tristan : la session en cours est arrêtée (le décompte s'arrête, le temps restant est gardé), puis **mode Perdu** avec le message « Pause familiale 🍽️ jusqu'à HH:MM ». Un appareil déjà verrouillé reçoit le nouveau message.
-  - Appareils sans MDM (iPhone d'Elias pour l'instant, Switch, Apple TV) : **Internet coupé** (pfSense). Un minuteur Internet en cours est suspendu et relancé à la fin avec le temps qu'il lui restait.
+  - iPad de Cyril, iPhones de Tristan et d'Elias : la session en cours est arrêtée (le décompte s'arrête, le temps restant est gardé), puis **mode Perdu** avec le message « Pause familiale 🍽️ jusqu'à HH:MM ». Un appareil déjà verrouillé reçoit le nouveau message.
+  - Appareils sans MDM (Switch, Apple TV) : **Internet coupé** (pfSense). Un minuteur Internet en cours est suspendu et relancé à la fin avec le temps qu'il lui restait.
   - **Liste à cocher** (sous les puces de la carte « Pause familiale », `input_boolean.pause_familiale_inclure_<appareil>`) : iPad de Cyril, iPhone de Tristan, iPhone d'Elias, Switch, Apple TV. **Cochés par défaut : iPad de Cyril et iPhones des 3 enfants** ; Switch et Apple TV décochés. Le choix est mémorisé (après création des helpers, passer les trois premiers à « on » une fois : pas de `initial:`, qui serait réappliqué à chaque redémarrage de HA). Rien de coché : la pause ne fait rien et prévient les parents. Modifier la liste pendant une pause n'a pas d'effet sur elle : la fin rétablit ce qui avait été changé au début.
-  - Tant que l'iPhone d'Elias n'est pas au MDM, il est coupé par Internet comme la Switch. Quand il passera au MDM : le déplacer de `internet_tous` vers `mdm_tous` dans `script.pause_familiale` et `script.pause_familiale_fin`.
+  - L'iPhone d'Elias est passé de `internet_tous` à `mdm_tous` le 2026-12-06 (mode Perdu comme Tristan).
   - Les parents reçoivent « ⏸ Pause familiale jusqu'à HH:MM » (`script.notifier_parents`).
 - **Pendant** : « +15 » prolonge (`prolonger: 15`), relancer une durée remplace l'heure de fin. Une session lancée pendant la pause (icône « Mon temps » ou HA) est aussitôt arrêtée et l'appareil reverrouillé (automation `pause_familiale_garde`). Pour libérer un seul enfant : « Débloquer » sur sa carte.
 - **À la fin** (heure atteinte : automation `pause_familiale_minuteur`, ou « Terminer » : `script.pause_familiale_fin`) : seul ce que la pause a changé est rétabli (état gardé dans `input_text.pause_familiale_etat`). Un appareil déjà verrouillé ou déjà coupé avant la pause le reste. Après le mode Perdu, iOS redemande le code de l'appareil.
@@ -264,3 +264,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - 2026-12-02 : la demande de temps notifie aussi Céline (Android Samsung, 3 boutons), liste `parents` dans l'automation ; notification retirée chez l'autre parent après réponse. Service de Céline : `notify.mobile_app_sm_a546b`. `script.notifier_parents` pour toutes les autres notifications parents (appliqué dans HA).
 - 2026-12-05 : iPhone Xs de Tristan (variante iPhone) : restrictions de base par appareil (Contacts et Plans visibles), icône « Mon temps », sessions et mode réduit HA, mode Perdu, carte dans « Contrôle parental », .97 dans `ENFANTS_MDM`. Pas d'arrêt sur inactivité pour lui (4G invisible pour pfSense). `reconcilier.py` ne retire plus de la file que les commandes du mode réduit.
 - 2026-12-05 : pause familiale (tous les appareils des enfants coupés pour une durée, état rétabli à la fin), carte en tête de « Contrôle parental », raccourcis téléphone.
+- 2026-12-06 : iPhone 14 Pro d'Elias supervisé et inscrit. Réservation DHCP .99 sur la MAC matérielle, .99 dans `ENFANTS_MDM`, baux Kea supprimés. Restrictions de base (Contacts et Plans visibles, SumUp Business masquée), icône « Mon temps », mode réduit propre à l'appareil (Bitwarden et JBL One en plus, `restrictions-reduit-iphone_elias.mobileconfig`, base64 dans `profils_b64` de `script.mdm_mode_reduit`). HA : helpers, sensor, switch de verrouillage, sessions, mode Perdu, demande de temps, carte dans « Contrôle parental », pause familiale (passé dans `mdm_tous`). Pas d'arrêt sur inactivité (`inactivite` = 0, comme Tristan). Test réel : mode réduit → session (retiré) → arrêt (réinstallé), tous `Acknowledged`. Ajouté à `UDIDS` de `reconcilier.py` ensuite. Sauvegardes : `/config/backup-elias-20261206/` (HA), `/root/backup-elias-20261206-1312/` (LXC 123).

@@ -98,11 +98,22 @@ input_boolean:
   mdm_iphone_tristan_reduit:
     name: "iPhone Tristan en mode réduit (MDM)"
     icon: mdi:apps-box
+  # iPhone 14 Pro d'Elias (MDM depuis le 2026-12-06)
+  mdm_iphone_elias_verrouille:
+    name: "iPhone Elias verrouillé (MDM)"
+    icon: mdi:cellphone-lock
+  temps_ecran_iphone_elias_session:
+    name: "Session iPhone Elias"
+    icon: mdi:play-circle
+  mdm_iphone_elias_reduit:
+    name: "iPhone Elias en mode réduit (MDM)"
+    icon: mdi:apps-box
 
 input_text:
   # Demande de temps en attente (identifiant de la demande, vide = aucune) — voir temps-ecran-demande.yaml
   temps_ecran_ipad_cyril_demande: {name: "iPad Cyril : demande de temps en attente", max: 100, icon: mdi:hand-back-right}
   temps_ecran_iphone_tristan_demande: {name: "iPhone Tristan : demande de temps en attente", max: 100, icon: mdi:hand-back-right}
+  temps_ecran_iphone_elias_demande: {name: "iPhone Elias : demande de temps en attente", max: 100, icon: mdi:hand-back-right}
 
 input_number:
   # Durée « Autre » pour répondre à une demande de temps depuis le dashboard
@@ -126,6 +137,8 @@ input_number:
   temps_ecran_ipad_cyril_bonus: {name: "iPad Cyril : temps ajouté", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus}
   temps_ecran_iphone_tristan_utilise: {name: "iPhone Tristan : temps utilisé", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-sand}
   temps_ecran_iphone_tristan_bonus: {name: "iPhone Tristan : temps ajouté", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus}
+  temps_ecran_iphone_elias_utilise: {name: "iPhone Elias : temps utilisé", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-sand}
+  temps_ecran_iphone_elias_bonus: {name: "iPhone Elias : temps ajouté", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-plus}
 
 template:
   - switch:
@@ -157,6 +170,20 @@ template:
             data:
               appareil: iphone_tristan
               verrouiller: false
+      - name: "Verrouillage iPhone Elias"
+        unique_id: mdm_verrouillage_iphone_elias
+        icon: mdi:cellphone-lock
+        state: "{{ is_state('input_boolean.mdm_iphone_elias_verrouille', 'on') }}"
+        turn_on:
+          - action: script.mdm_mode_perdu
+            data:
+              appareil: iphone_elias
+              verrouiller: true
+        turn_off:
+          - action: script.mdm_mode_perdu
+            data:
+              appareil: iphone_elias
+              verrouiller: false
   - sensor:
       - name: "Temps d'écran quota du jour"
         unique_id: temps_ecran_quota_jour
@@ -181,3 +208,11 @@ template:
           {{ [ states('sensor.temps_d_ecran_quota_du_jour') | int(0)
                + states('input_number.temps_ecran_iphone_tristan_bonus') | float(0) | int
                - states('input_number.temps_ecran_iphone_tristan_utilise') | float(0) | int, 0 ] | max }}
+      - name: "iPhone Elias temps restant"
+        unique_id: temps_ecran_iphone_elias_restant
+        unit_of_measurement: min
+        icon: mdi:timer-outline
+        state: >-
+          {{ [ states('sensor.temps_d_ecran_quota_du_jour') | int(0)
+               + states('input_number.temps_ecran_iphone_elias_bonus') | float(0) | int
+               - states('input_number.temps_ecran_iphone_elias_utilise') | float(0) | int, 0 ] | max }}
