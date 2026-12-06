@@ -5,9 +5,11 @@
 - POST /<appareil>/demander?k=<PORTAIL_URL_TOKEN>    demande de temps (sans durée : le parent choisit) → webhook HA (HA_WEBHOOK_DEMANDE)
 - POST /etat  (en-tête X-Cle: <PORTAIL_CLE_HA>)      HA pousse {appareil, restant, session, actif} à chaque changement
 - POST /<appareil>/annuler?k=<PORTAIL_URL_TOKEN>     annule la demande en attente → webhook HA {appareil, annuler: true}
+  « Demander » n'est actif que s'il reste moins de 30 min. Anti-appuis multiples : boutons grisés dès le 1er appui (JS),
+  verrou par appareil, Commencer/Arrêter ignoré tant que HA n'a pas confirmé (15 s max), Demander/Annuler : 3 s.
 - POST /reponse (en-tête X-Cle)                      HA pousse la réponse du parent {appareil, statut: accordee|refusee, minutes}
 Aucun jeton HA ici : HA pousse l'état, la page déclenche un webhook local."""
-import http.server, json, pathlib, html, urllib.request, urllib.parse, time, hmac
+import http.server, json, pathlib, html, urllib.request, urllib.parse, time, hmac, threading
 here = pathlib.Path(__file__).resolve().parent
 env = dict(l.split("=", 1) for l in (here / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
 TOKEN, CLE, WEBHOOK = env["PORTAIL_URL_TOKEN"], env["PORTAIL_CLE_HA"], env["HA_WEBHOOK_BASCULER"]
@@ -20,6 +22,21 @@ etat = json.loads(ETAT_F.read_text()) if ETAT_F.exists() else {}
 PAUSE_APRES_REFUS, EXPIRATION, AFFICHAGE_REPONSE = 30, 30 * 60, 30 * 60
 DEMANDES_F = here / "data" / "portail-demandes.json"
 demandes = json.loads(DEMANDES_F.read_text()) if DEMANDES_F.exists() else {}
+# « Demander du temps » actif seulement s'il reste moins de 30 min (choix de Rudy, 2026-12-06)
+SEUIL_DEMANDE = 30
+# Anti-appuis multiples (2026-12-06) : un verrou par appareil (ThreadingHTTPServer traite les requêtes en
+# parallèle), Commencer/Arrêter ignoré pendant ATTENTE_BASCULE s ou jusqu'à ce que HA pousse le nouvel état,
+# Demander/Annuler ignorés pendant ANTI_REBOND s après le dernier appui.
+ATTENTE_BASCULE, ANTI_REBOND = 15, 3
+verrous = {a: threading.Lock() for a in APPAREILS}
+bascules = {}      # appareil -> {"ts", "session"} : bascule envoyée à HA, en attente du nouvel état
+derniere_demande = {}  # appareil -> ts du dernier appui Demander/Annuler
+
+def bascule_en_cours(app):
+    b = bascules.get(app)
+    return bool(b) and time.time() - b["ts"] < ATTENTE_BASCULE and etat.get(app, {}).get("session") == b["session"]
+
+def rebond_demande(app): return time.time() - derniere_demande.get(app, 0) < ANTI_REBOND
 
 def _jour(): return time.strftime("%Y-%m-%d")
 
@@ -39,12 +56,13 @@ def bloc_demande(app, actif):
     if not WEBHOOK_DEMANDE or not actif:
         return ""
     d, now = demande(app), time.time()
+    restant = int(etat.get(app, {}).get("restant", 0) or 0)
     rep_recente = now - d.get("ts_reponse", 0) < AFFICHAGE_REPONSE
     st, m = d.get("statut"), d.get("minutes", 0)
     if st == "attente":
         return ('<p class="d">⏳ Demande envoyée. On attend la réponse…</p>'
                 f'<form class="r" method="post" action="/{app}/annuler?k={TOKEN}">'
-                '<button class="p a">Annuler ma demande</button></form>')
+                f'<button class="p a"{" disabled" if rebond_demande(app) else ""}>Annuler ma demande</button></form>')
     msg = ""
     if st == "accordee" and rep_recente:
         msg = f'<p class="d ok">✅ Demande acceptée : +{m} min !</p>'
@@ -54,12 +72,16 @@ def bloc_demande(app, actif):
             return msg
     elif st == "expiree" and rep_recente:
         msg = '<p class="d">Pas de réponse pour l\'instant. Tu peux redemander.</p>'
+    if restant >= SEUIL_DEMANDE:
+        return (msg + '<div class="r"><button class="p" disabled>🙋 Demander du temps</button></div>'
+                f'<p class="m">Possible quand il reste moins de {SEUIL_DEMANDE} min.</p>')
+    dis = " disabled" if rebond_demande(app) else ""
     return (msg + f'<form class="r" method="post" action="/{app}/demander?k={TOKEN}">'
-            '<button class="p">🙋 Demander du temps</button></form>')
+            f'<button class="p"{dis}>🙋 Demander du temps</button></form>')
 
 PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta http-equiv="refresh" content="20">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta http-equiv="refresh" content="{refresh}">
 <title>Mon temps</title><style>
 body{{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#f4f1fb;color:#2d2340;
 display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center}}
@@ -71,7 +93,11 @@ button:disabled{{background:#b9b2c7}} .m{{margin-top:22px;font-size:15px;color:#
 .r{{margin-top:26px}} .a{{background:#8a80a0}} .p{{font-size:24px;padding:18px 0;border-radius:20px;background:#7b3fe4}}</style></head>
 <body><div class="c"><h1>Bonjour {nom} !</h1><div class="t">{restant}</div><p class="s">{texte}</p>
 <form method="post" action="/{app}/basculer?k={k}"><button {dis}>{libelle}</button></form>
-{demande}<div class="m">{maj}</div></div></body></html>"""
+{demande}<div class="m">{maj}</div></div>
+<script>/* un seul envoi : tous les boutons grisés dès le premier appui, le temps que la page revienne */
+var envoye=false;document.addEventListener('submit',function(e){{if(envoye){{e.preventDefault();return}}envoye=true;
+setTimeout(function(){{document.querySelectorAll('button').forEach(function(b){{b.disabled=true}})}},0)}});
+window.addEventListener('pageshow',function(){{envoye=false}});</script></body></html>"""
 
 def page(app):
     e = etat.get(app, {})
@@ -88,6 +114,9 @@ def page(app):
         texte, lib, dis = f"Appuie sur Commencer pour utiliser ton {TYPES.get(app, 'appareil')}.", "Commencer", ""
     if e and not actif and not ses:
         texte = "Pas de limite en ce moment."
+    attente = bascule_en_cours(app)
+    if attente:
+        lib, dis = "Un instant…", "disabled"
     maj = time.strftime("Mis à jour à %H:%M", time.localtime(e["ts"])) if e.get("ts") else ""
     regles = []  # rappel discret des garde-fous (réglables dans HA)
     if e and actif:
@@ -100,7 +129,8 @@ def page(app):
     return PAGE.format(nom=html.escape(APPAREILS[app]), restant=f"{r // 60} h {r % 60:02d}", texte=texte,
                        libelle=lib, dis=dis, app=app, k=TOKEN, maj=maj, demande=bloc_demande(app, bool(e) and actif),
                        couleur=("#e65100" if r <= 5 else "#7b3fe4") if ses else ("#c62828" if r <= 0 else "#2e7d32"),
-                       bouton="#c62828" if ses else "#2e7d32").encode()
+                       bouton="#c62828" if ses else "#2e7d32",
+                       refresh=3 if attente or rebond_demande(app) else 20).encode()
 
 class H(http.server.BaseHTTPRequestHandler):
     def _ok_token(self, q): return hmac.compare_digest(q.get("k", [""])[0], TOKEN)
@@ -135,37 +165,63 @@ class H(http.server.BaseHTTPRequestHandler):
             return self._send(200, b"ok", "text/plain")
         parts = u.path.strip("/").split("/")
         if len(parts) == 2 and parts[0] in APPAREILS and parts[1] == "basculer" and self._ok_token(q):
-            req = urllib.request.Request(WEBHOOK, data=json.dumps({"appareil": parts[0]}).encode(), method="POST",
-                                         headers={"Content-Type": "application/json"})
-            try: urllib.request.urlopen(req, timeout=10).read()
-            except Exception as ex: print("webhook HA en échec:", ex, flush=True)
-            time.sleep(2)  # laisse HA traiter et repousser l'état
-            return self._send(303, b"", loc=f"/{parts[0]}?k={TOKEN}")
+            app = parts[0]
+            if not verrous[app].acquire(blocking=False):  # double appui pendant le traitement : ignoré
+                return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
+            try:
+                if bascule_en_cours(app):  # HA n'a pas encore confirmé la bascule précédente : ignoré
+                    return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
+                bascules[app] = {"ts": time.time(), "session": etat.get(app, {}).get("session")}
+                req = urllib.request.Request(WEBHOOK, data=json.dumps({"appareil": app}).encode(), method="POST",
+                                             headers={"Content-Type": "application/json"})
+                try: urllib.request.urlopen(req, timeout=10).read()
+                except Exception as ex:
+                    print("webhook HA en échec:", ex, flush=True)
+                    bascules.pop(app, None)
+                time.sleep(2)  # laisse HA traiter et repousser l'état
+            finally:
+                verrous[app].release()
+            return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
         if len(parts) == 2 and parts[0] in APPAREILS and parts[1] == "demander" and self._ok_token(q) and WEBHOOK_DEMANDE:
             app = parts[0]
-            d, now = demande(app), time.time()
-            libre = (d.get("statut") != "attente"
-                     and not (d.get("statut") == "refusee" and now - d.get("ts_reponse", 0) < PAUSE_APRES_REFUS))
-            if libre and etat.get(app, {}).get("actif") == "on":
-                req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app}).encode(),
-                                             method="POST", headers={"Content-Type": "application/json"})
-                try:
-                    urllib.request.urlopen(req, timeout=10).read()
-                    d.update(statut="attente", minutes=0, ts=now, nb=d.get("nb", 0) + 1)
-                    sauver_demandes()
-                except Exception as ex: print("webhook HA (demande) en échec:", ex, flush=True)
+            if not verrous[app].acquire(blocking=False):
+                return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
+            try: self._demander(app)
+            finally: verrous[app].release()
             return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
         if len(parts) == 2 and parts[0] in APPAREILS and parts[1] == "annuler" and self._ok_token(q) and WEBHOOK_DEMANDE:
-            app = parts[0]; d = demande(app)
-            if d.get("statut") == "attente":
-                req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app, "annuler": True}).encode(),
-                                             method="POST", headers={"Content-Type": "application/json"})
-                try: urllib.request.urlopen(req, timeout=10).read()
-                except Exception as ex: print("webhook HA (annulation) en échec:", ex, flush=True)
-                d.update(statut="annulee", ts_reponse=time.time())  # bouton « Demander » de retour tout de suite
-                sauver_demandes()
+            app = parts[0]
+            if not verrous[app].acquire(blocking=False):
+                return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
+            try: self._annuler(app)
+            finally: verrous[app].release()
             return self._send(303, b"", loc=f"/{app}?k={TOKEN}")
         self._send(404, b"introuvable")
+    def _demander(self, app):
+        d, now = demande(app), time.time()
+        e = etat.get(app, {})
+        libre = (d.get("statut") != "attente" and not rebond_demande(app)
+                 and int(e.get("restant", 0) or 0) < SEUIL_DEMANDE
+                 and not (d.get("statut") == "refusee" and now - d.get("ts_reponse", 0) < PAUSE_APRES_REFUS))
+        if libre and e.get("actif") == "on":
+            derniere_demande[app] = now
+            req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app}).encode(),
+                                         method="POST", headers={"Content-Type": "application/json"})
+            try:
+                urllib.request.urlopen(req, timeout=10).read()
+                d.update(statut="attente", minutes=0, ts=now, nb=d.get("nb", 0) + 1)
+                sauver_demandes()
+            except Exception as ex: print("webhook HA (demande) en échec:", ex, flush=True)
+    def _annuler(self, app):
+        d = demande(app)
+        if d.get("statut") == "attente" and not rebond_demande(app):
+            derniere_demande[app] = time.time()
+            req = urllib.request.Request(WEBHOOK_DEMANDE, data=json.dumps({"appareil": app, "annuler": True}).encode(),
+                                         method="POST", headers={"Content-Type": "application/json"})
+            try: urllib.request.urlopen(req, timeout=10).read()
+            except Exception as ex: print("webhook HA (annulation) en échec:", ex, flush=True)
+            d.update(statut="annulee", ts_reponse=time.time())  # bouton « Demander » de retour (après 3 s)
+            sauver_demandes()
     def log_message(self, fmt, *a):
         print(self.address_string(), fmt % a, flush=True)
 
