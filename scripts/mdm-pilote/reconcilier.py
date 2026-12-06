@@ -9,7 +9,8 @@ import json, pathlib, plistlib, time, uuid, base64, urllib.request, sys
 here = pathlib.Path(__file__).resolve().parent
 env = dict(l.split("=", 1) for l in (here / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
 UDIDS = {"ipad_cyril": "c13bcaeb74adfff09b2bead35a27d64591aed05f",
-         "iphone_tristan": "00008020-0010784C2690003A"}
+         "iphone_tristan": "00008020-0010784C2690003A",
+         "iphone_elias": "00008120-0005444E36F3C01E"}
 IDENT = "be.tixhon.mdm.restrictions.reduit"
 PROFIL = here / "profiles" / "restrictions-reduit.mobileconfig"
 
