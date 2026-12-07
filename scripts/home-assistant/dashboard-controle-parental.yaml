@@ -201,6 +201,67 @@ cards:
         data:
           appareil: ipad_cyril
           minutes: 60
+  # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
+    - type: template
+      icon: mdi:controller
+      content: Joué ailleurs
+      tap_action:
+        action: none
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−15'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: ipad_cyril
+          minutes: 15
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 15 min au temps de Cyril (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−30'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: ipad_cyril
+          minutes: 30
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 30 min au temps de Cyril (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−60'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: ipad_cyril
+          minutes: 60
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 60 min au temps de Cyril (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−{{ states(''input_number.temps_ecran_retirer_autre'') | int(0) }}'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: ipad_cyril
+          autre: true
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer l'« autre durée » (Réglages généraux) au temps de Cyril ?
   - type: custom:mushroom-chips-card
     alignment: center
     chips:
@@ -368,6 +429,67 @@ cards:
         data:
           appareil: iphone_elias
           minutes: 60
+  # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
+    - type: template
+      icon: mdi:controller
+      content: Joué ailleurs
+      tap_action:
+        action: none
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−15'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_elias
+          minutes: 15
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 15 min au temps de Elias (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−30'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_elias
+          minutes: 30
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 30 min au temps de Elias (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−60'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_elias
+          minutes: 60
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 60 min au temps de Elias (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−{{ states(''input_number.temps_ecran_retirer_autre'') | int(0) }}'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_elias
+          autre: true
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer l'« autre durée » (Réglages généraux) au temps de Elias ?
   - type: custom:mushroom-chips-card
     alignment: center
     chips:
@@ -535,6 +657,67 @@ cards:
         data:
           appareil: iphone_tristan
           minutes: 60
+  # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
+    - type: template
+      icon: mdi:controller
+      content: Joué ailleurs
+      tap_action:
+        action: none
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−15'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_tristan
+          minutes: 15
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 15 min au temps de Tristan (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−30'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_tristan
+          minutes: 30
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 30 min au temps de Tristan (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−60'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_tristan
+          minutes: 60
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer 60 min au temps de Tristan (joué ailleurs) ?
+    - type: template
+      icon: mdi:timer-minus-outline
+      icon_color: orange
+      content: '−{{ states(''input_number.temps_ecran_retirer_autre'') | int(0) }}'
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_retirer
+        data:
+          appareil: iphone_tristan
+          autre: true
+          raison: joué ailleurs
+        confirmation:
+          text: Retirer l'« autre durée » (Réglages généraux) au temps de Tristan ?
   - type: custom:mushroom-chips-card
     alignment: center
     chips:
@@ -822,6 +1005,10 @@ cards:
       name: Vendredi
     - entity: input_number.temps_ecran_quota_weekend
       name: Week-end (sam + dim)
+    - type: section
+      label: Joué ailleurs (Switch…) — durée de la puce « − autre » des appareils
+    - entity: input_number.temps_ecran_retirer_autre
+      name: Autre durée à retirer (min)
     card_mod:
       style: 'ha-card { box-shadow: none; background: none; border: none; }'
   card_mod:

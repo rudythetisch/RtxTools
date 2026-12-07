@@ -1,0 +1,91 @@
+# Retirer du temps d'écran (temps joué ailleurs, ex. Switch) — 2026-12-07
+# Le parent retire N minutes au temps restant d'un enfant, depuis la vue /lovelace/controle-parental
+# (puces −15 / −30 / −60 / −« autre » de chaque appareil) ou en appelant script.temps_ecran_retirer.
+# Réservé aux parents : rien sur la page « Mon temps » (portail.py) ni dans la vue enfant.
+#
+# Fonctionnement : les minutes sont ajoutées au compteur input_number.temps_ecran_<appareil>_utilise
+# (comme si elles avaient été passées sur l'appareil), plafonnées au temps restant : le solde ne passe
+# jamais sous 0 et rien n'est « dû » pour le lendemain. Le week-end, c'est le pot commun sam + dim qui baisse.
+# Si le solde tombe à 0 pendant une session, la session est arrêtée tout de suite (script.temps_ecran_session,
+# demarrer: false → mode réduit comme d'habitude). Hors session, l'appareil est déjà en mode réduit.
+# Les deux parents reçoivent une notification (script.notifier_parents), et la page « Mon temps » se met à
+# jour seule (temps_ecran_portail_etat suit sensor.<appareil>_temps_restant).
+#
+# Installation :
+# 1. input_number ci-dessous dans /config/configuration.yaml (avec les autres input_number de mdm.yaml),
+#    puis recharger Entrées numériques.
+# 2. Script ci-dessous via l'API (config/script/config/temps_ecran_retirer) ou Paramètres → Scripts → YAML.
+# 3. Puces du dashboard : voir dashboard-controle-parental.yaml (rangée « Joué ailleurs » de chaque appareil,
+#    réglage « Joué ailleurs : autre durée » dans Réglages généraux). Ne pas lancer push_dashboard.mjs.
+
+input_number:
+  temps_ecran_retirer_autre: {name: "Joué ailleurs : autre durée", min: 1, max: 480, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-minus-outline}
+
+# --- Script (config/script/config/temps_ecran_retirer) ---
+temps_ecran_retirer:
+  alias: "Temps d'écran : retirer du temps (joué ailleurs)"
+  icon: mdi:timer-minus-outline
+  mode: queued
+  description: "Retire N minutes au temps restant d'un enfant (Switch, console…). Jamais sous 0 ; arrête la session si le solde tombe à 0."
+  fields:
+    appareil:
+      name: Appareil
+      required: true
+      default: ipad_cyril
+      selector:
+        select:
+          options:
+            - {label: "iPad de Cyril", value: ipad_cyril}
+            - {label: "iPhone de Tristan", value: iphone_tristan}
+            - {label: "iPhone d'Elias", value: iphone_elias}
+    minutes:
+      name: Minutes à retirer
+      default: 30
+      selector:
+        number: {min: 1, max: 480, step: 1, unit_of_measurement: min, mode: box}
+    autre:
+      name: "Utiliser « Joué ailleurs : autre durée »"
+      description: "Prend input_number.temps_ecran_retirer_autre au lieu de minutes (puce « − autre » du dashboard : les données d'une puce ne sont pas des templates)"
+      selector:
+        boolean: {}
+    raison:
+      name: Raison (facultatif)
+      example: Switch
+      selector:
+        text: {}
+  sequence:
+    - variables:
+        prenoms: {ipad_cyril: Cyril, iphone_tristan: Tristan, iphone_elias: Elias}
+        prenom: "{{ prenoms[appareil] | default(appareil) }}"
+        compteur: "input_number.temps_ecran_{{ appareil }}_utilise"
+        capteur: "sensor.{{ appareil }}_temps_restant"
+        session: "input_boolean.temps_ecran_{{ appareil }}_session"
+        demande: "{{ [(states('input_number.temps_ecran_retirer_autre') if autre | default(false) | bool(false) else minutes | default(0)) | float(0) | int, 0] | max }}"
+        restant: "{{ states(capteur) | int(0) }}"
+        utilise: "{{ states(compteur) | float(0) | int }}"
+        # Plafonné au solde (jamais sous 0) et au maximum du compteur (1440 min)
+        retire: "{{ [demande, restant, 1440 - utilise] | min }}"
+        reste: "{{ restant - retire }}"
+        en_session: "{{ is_state(session, 'on') }}"
+        quoi: "{{ (' (' ~ raison ~ ')') if raison | default('') | trim != '' else '' }}"
+    - condition: template
+      value_template: "{{ appareil in prenoms and states(compteur) not in ['unknown', 'unavailable'] }}"
+    - if: "{{ retire | int <= 0 }}"
+      then:
+        - action: script.notifier_parents
+          data:
+            message: "⏱ {{ prenom }} n'a plus de temps aujourd'hui : rien à retirer{{ quoi }}."
+        - stop: "Solde déjà à 0"
+    - action: input_number.set_value
+      target: {entity_id: "{{ compteur }}"}
+      data: {value: "{{ (utilise | int) + (retire | int) }}"}
+    # Solde à 0 pendant une session : on l'arrête maintenant (mode réduit), sans attendre le décompte
+    - if: "{{ reste | int <= 0 and en_session }}"
+      then:
+        - action: script.temps_ecran_session
+          data: {appareil: "{{ appareil }}", demarrer: false}
+    - action: script.notifier_parents
+      data:
+        message: >-
+          ⏱ −{{ retire }} min pour {{ prenom }}{{ quoi }}{% if retire | int < demande | int %} (seulement {{ retire }} sur {{ demande }}){% endif %}.
+          {% if reste | int > 0 %}Il reste {{ reste }} min.{% elif en_session %}Plus de temps aujourd'hui, session arrêtée.{% else %}Plus de temps aujourd'hui.{% endif %}

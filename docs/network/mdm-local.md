@@ -14,6 +14,7 @@ Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhone Xs de Tristan ajout
 | Temps d'écran par sessions, quota journalier, +15/+30/+60 | ✅ | Home Assistant (compte le temps de session, pas le temps d'écran réel). Hors session : mode réduit |
 | Icône « Mon temps » sur l'appareil (temps restant + Commencer/Arrêter, sans app ni compte HA) | ✅ | Web Clip non supprimable (MDM) → `portail.py` (LXC 123, :8082) → webhook HA |
 | Demander plus de temps depuis l'appareil, le parent choisit la durée (+15/+30/+1 h/autre) ou refuse depuis la notification | ✅ (à déployer) | Portail → webhook HA → notification actionnable à Rudy → `script.temps_ecran_ajouter` |
+| Retirer du temps joué ailleurs (Switch…) : −15/−30/−60/autre, réservé aux parents | ✅ (à déployer) | `script.temps_ecran_retirer` (appareil, minutes ou autre) : ajoute au temps utilisé, jamais sous 0, arrête la session si le solde tombe à 0, notifie les parents. Voir [temps-ecran-retirer.yaml](../../scripts/home-assistant/temps-ecran-retirer.yaml) |
 | Mode réduit (seules quelques apps essentielles) | ✅ | Profil `be.tixhon.mdm.restrictions.reduit` (`whitelistedAppBundleIDs`) installé/retiré par HA |
 | Pause familiale : tous les appareils des enfants coupés pour 15 min à 4 h, puis remis comme avant | ✅ (à déployer) | HA : mode Perdu (MDM) + coupure Internet (sans MDM), sessions arrêtées sans perte de temps. Voir [Pause familiale](#pause-familiale-2026-12-05) |
 | Alerte si le profil MDM est retiré | ✅ | Webhook NanoMDM → HA : notification + coupure Internet |
@@ -149,6 +150,7 @@ Couper d'un coup tous les appareils des enfants pendant une durée choisie (repa
 | `switch.verrouillage_ipad_cyril`, `switch.verrouillage_iphone_tristan` | Interrupteurs du mode Perdu |
 | `script.mdm_mode_reduit` (appareil, actif) | Installe / retire le profil mode réduit (base64 dans la variable `profil_b64`, à recopier si le profil change), met à jour `input_boolean.mdm_<appareil>_reduit` |
 | `script.temps_ecran_session` (appareil, demarrer), `script.temps_ecran_basculer`, `script.temps_ecran_ajouter` (appareil, minutes) | Sessions et temps ajouté |
+| `script.temps_ecran_retirer` (appareil, minutes, autre, raison), `input_number.temps_ecran_retirer_autre` | Temps joué ailleurs retiré du solde, puces « Joué ailleurs » des cartes appareils ([temps-ecran-retirer.yaml](../../scripts/home-assistant/temps-ecran-retirer.yaml)) |
 | `input_boolean.temps_ecran_actif`, `input_boolean.temps_ecran_<appareil>_session` | Mode sessions, session en cours |
 | `input_number.temps_ecran_quota_{lundi…vendredi,weekend}`, `input_number.temps_ecran_<appareil>_{utilise,bonus}` | Quotas et compteurs (minutes) |
 | `sensor.temps_d_ecran_quota_du_jour`, `sensor.<appareil>_temps_restant` | Calculés |
