@@ -203,7 +203,7 @@ cards:
           minutes: 60
   # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
   - type: custom:mushroom-template-card
-    primary: Joué ailleurs (Switch…) : retirer du temps
+    primary: 'Joué ailleurs (Switch…) : retirer du temps'
     icon: mdi:controller
     icon_color: grey
     tap_action:
@@ -434,7 +434,7 @@ cards:
           minutes: 60
   # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
   - type: custom:mushroom-template-card
-    primary: Joué ailleurs (Switch…) : retirer du temps
+    primary: 'Joué ailleurs (Switch…) : retirer du temps'
     icon: mdi:controller
     icon_color: grey
     tap_action:
@@ -665,7 +665,7 @@ cards:
           minutes: 60
   # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
   - type: custom:mushroom-template-card
-    primary: Joué ailleurs (Switch…) : retirer du temps
+    primary: 'Joué ailleurs (Switch…) : retirer du temps'
     icon: mdi:controller
     icon_color: grey
     tap_action:
