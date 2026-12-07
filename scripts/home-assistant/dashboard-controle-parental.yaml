@@ -202,14 +202,17 @@ cards:
           appareil: ipad_cyril
           minutes: 60
   # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
+  - type: custom:mushroom-template-card
+    primary: Joué ailleurs (Switch…) : retirer du temps
+    icon: mdi:controller
+    icon_color: grey
+    tap_action:
+      action: none
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; --card-primary-font-size: 12px; --card-primary-color: var(--secondary-text-color); padding: 0 0 0 8px; }'
   - type: custom:mushroom-chips-card
     alignment: center
     chips:
-    - type: template
-      icon: mdi:controller
-      content: Joué ailleurs
-      tap_action:
-        action: none
     - type: template
       icon: mdi:timer-minus-outline
       icon_color: orange
@@ -430,14 +433,17 @@ cards:
           appareil: iphone_elias
           minutes: 60
   # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
+  - type: custom:mushroom-template-card
+    primary: Joué ailleurs (Switch…) : retirer du temps
+    icon: mdi:controller
+    icon_color: grey
+    tap_action:
+      action: none
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; --card-primary-font-size: 12px; --card-primary-color: var(--secondary-text-color); padding: 0 0 0 8px; }'
   - type: custom:mushroom-chips-card
     alignment: center
     chips:
-    - type: template
-      icon: mdi:controller
-      content: Joué ailleurs
-      tap_action:
-        action: none
     - type: template
       icon: mdi:timer-minus-outline
       icon_color: orange
@@ -658,14 +664,17 @@ cards:
           appareil: iphone_tristan
           minutes: 60
   # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
+  - type: custom:mushroom-template-card
+    primary: Joué ailleurs (Switch…) : retirer du temps
+    icon: mdi:controller
+    icon_color: grey
+    tap_action:
+      action: none
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; --card-primary-font-size: 12px; --card-primary-color: var(--secondary-text-color); padding: 0 0 0 8px; }'
   - type: custom:mushroom-chips-card
     alignment: center
     chips:
-    - type: template
-      icon: mdi:controller
-      content: Joué ailleurs
-      tap_action:
-        action: none
     - type: template
       icon: mdi:timer-minus-outline
       icon_color: orange
