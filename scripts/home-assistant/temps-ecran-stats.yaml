@@ -1,0 +1,229 @@
+# Résumé hebdomadaire du temps d'écran des enfants — 2026-12-09
+# Chaque dimanche à 20:00, les deux parents reçoivent (script.notifier_parents) un résumé de la semaine par enfant :
+# temps décompté par jour face au quota, total de la semaine, temps ajouté, temps « joué ailleurs », nombre de
+# sessions et demandes de temps (accordées / refusées). Le même texte reste dans les notifications de HA (cloche).
+# script.temps_ecran_stats_envoyer l'envoie à la demande (semaine en cours jusqu'à maintenant) ; tester: true
+# ne crée que la notification HA, sans rien envoyer aux téléphones.
+#
+# D'où viennent les chiffres : les compteurs input_number.temps_ecran_<appareil>_{utilise,bonus} repartent à 0 à
+# minuit (automation temps_ecran_minuit), donc le capteur sensor.temps_d_ecran_semaine les relève chaque jour à
+# 23:59 et compte au fil de l'eau sessions, demandes (input_text.temps_ecran_<appareil>_demande), réponses
+# (appels à rest_command.portail_reponse ; « sans suite » = expirée ou annulée) et temps joué ailleurs
+# (appels à script.temps_ecran_retirer, minutes demandées, avant plafonnement au solde). Il repart de zéro le lundi (semaine ISO). C'est un capteur à
+# déclencheurs : HA garde ses attributs au redémarrage. Si HA est arrêté à 23:59, le jour manque (affiché « ? »).
+# Le week-end est un pot commun : les compteurs ne repartent pas à 0 samedi soir, le dimanche = cumul − samedi.
+# « Décompté » = temps passé en session + temps joué ailleurs (les deux alimentent le compteur _utilise).
+#
+# Installation :
+# 1. Bloc template ci-dessous dans la liste template: de /config/configuration.yaml (à côté de celle de mdm.yaml),
+#    check_config puis recharger Entités de modèle. Le capteur se remplit à partir de là (jours passés : « ? »).
+# 2. Script via l'API (config/script/config/temps_ecran_stats_envoyer) ou Paramètres → Scripts → YAML.
+# 3. Automation via l'API (config/automation/config/temps_ecran_stats_hebdo) ou Paramètres → Automatisations → YAML.
+#    Pour changer le jour ou l'heure : modifier l'automation dans HA (et ici).
+# Nouvel enfant : l'ajouter dans les listes d'entités des déclencheurs du capteur, dans apps (capteur) et dans
+# prenoms (script).
+
+# --- configuration.yaml, liste template: ---
+template:
+  - triggers:
+      - trigger: time
+        at: "23:59:00"
+        id: releve
+      - trigger: state
+        entity_id:
+          - input_boolean.temps_ecran_ipad_cyril_session
+          - input_boolean.temps_ecran_iphone_tristan_session
+          - input_boolean.temps_ecran_iphone_elias_session
+        from: "off"
+        to: "on"
+        id: session
+      - trigger: state
+        entity_id:
+          - input_text.temps_ecran_ipad_cyril_demande
+          - input_text.temps_ecran_iphone_tristan_demande
+          - input_text.temps_ecran_iphone_elias_demande
+        id: demande
+      - trigger: event
+        event_type: call_service
+        event_data: {domain: rest_command, service: portail_reponse}
+        id: reponse
+      - trigger: event
+        event_type: call_service
+        event_data: {domain: script, service: temps_ecran_retirer}
+        id: ailleurs
+    sensor:
+      - name: "Temps d'écran semaine"
+        unique_id: temps_ecran_semaine
+        icon: mdi:chart-bar
+        # État = semaine ISO (ex. 2026-W50) ; tout est dans l'attribut donnees :
+        # {appareil: {jours: {"0".."6": {u, b, q}}, sessions, demandes, accordees, min_accordees, refusees, ailleurs}}
+        # u / b = compteurs utilise / bonus relevés à 23:59 (cumul du week-end le dimanche), q = quota du jour.
+        state: "{{ now().strftime('%G-W%V') }}"
+        attributes:
+          donnees: >-
+            {%- set apps = ['ipad_cyril', 'iphone_tristan', 'iphone_elias'] -%}
+            {%- set sem = now().strftime('%G-W%V') -%}
+            {%- set prec = this.attributes.donnees if this is defined and this.state == sem
+                  and this.attributes.donnees is defined and this.attributes.donnees is mapping else {} -%}
+            {%- set ns = namespace(out=dict(prec)) -%}
+            {%- set t = trigger.id | default('') -%}
+            {%- if t == 'releve' -%}
+              {%- for app in apps -%}
+                {%- set d = ns.out.get(app, {}) -%}
+                {%- set jour = {'u': states('input_number.temps_ecran_' ~ app ~ '_utilise') | float(0) | int,
+                                'b': states('input_number.temps_ecran_' ~ app ~ '_bonus') | float(0) | int,
+                                'q': states('sensor.temps_d_ecran_quota_du_jour') | int(0)} -%}
+                {%- set jours = dict(d.get('jours', {}), **{(now().weekday() | string): jour}) -%}
+                {%- set ns.out = dict(ns.out, **{app: dict(d, jours=jours)}) -%}
+              {%- endfor -%}
+            {%- else -%}
+              {%- set ajout = {} -%}
+              {%- if t == 'session' -%}
+                {%- set app = trigger.entity_id | replace('input_boolean.temps_ecran_', '') | replace('_session', '') -%}
+                {%- set ajout = {'sessions': 1} -%}
+              {%- elif t == 'demande' -%}
+                {%- set app = trigger.entity_id | replace('input_text.temps_ecran_', '') | replace('_demande', '') -%}
+                {%- set avant = trigger.from_state.state if trigger.from_state else '' -%}
+                {%- set apres = trigger.to_state.state if trigger.to_state else '' -%}
+                {%- if avant in ['', 'unknown', 'unavailable'] and apres not in ['', 'unknown', 'unavailable'] -%}
+                  {%- set ajout = {'demandes': 1} -%}
+                {%- endif -%}
+              {%- elif t == 'reponse' -%}
+                {%- set sd = trigger.event.data.service_data | default({}) -%}
+                {%- set app = sd.appareil | default('') | string -%}
+                {%- if sd.statut | default('') == 'accordee' -%}
+                  {%- set ajout = {'accordees': 1, 'min_accordees': sd.minutes | default(0) | int(0)} -%}
+                {%- elif sd.statut | default('') == 'refusee' -%}
+                  {%- set ajout = {'refusees': 1} -%}
+                {%- endif -%}
+              {%- elif t == 'ailleurs' -%}
+                {%- set sd = trigger.event.data.service_data | default({}) -%}
+                {%- set app = sd.appareil | default('') | string -%}
+                {%- set m = states('input_number.temps_ecran_retirer_autre') if sd.autre | default(false) | bool(false)
+                            else sd.minutes | default(0) -%}
+                {%- set ajout = {'ailleurs': m | float(0) | int} -%}
+              {%- endif -%}
+              {%- if app is defined and app in apps and ajout | length > 0 -%}
+                {%- set d = ns.out.get(app, {}) -%}
+                {%- set nd = namespace(v=dict(d)) -%}
+                {%- for k, v in ajout.items() -%}
+                  {%- set nd.v = dict(nd.v, **{k: d.get(k, 0) | int(0) + v}) -%}
+                {%- endfor -%}
+                {%- set ns.out = dict(ns.out, **{app: nd.v}) -%}
+              {%- endif -%}
+            {%- endif -%}
+            {{ ns.out | tojson }}
+
+# --- Script (config/script/config/temps_ecran_stats_envoyer) ---
+temps_ecran_stats_envoyer:
+  alias: "Temps d'écran : résumé de la semaine"
+  icon: mdi:chart-bar
+  mode: single
+  description: "Résumé de la semaine en cours par enfant (temps par jour, quotas, sessions, demandes), envoyé aux parents."
+  fields:
+    tester:
+      name: Tester
+      description: "Seulement la notification dans HA, rien sur les téléphones"
+      default: false
+      selector:
+        boolean: {}
+  sequence:
+    - variables:
+        prenoms: {ipad_cyril: Cyril, iphone_tristan: Tristan, iphone_elias: Elias}
+        donnees: "{{ state_attr('sensor.temps_d_ecran_semaine', 'donnees') or {} }}"
+        titre: >-
+          {%- set lundi = (now() - timedelta(days=now().weekday())).date() -%}
+          {%- set dimanche = lundi + timedelta(days=6) -%}
+          {%- set mois = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'] -%}
+          📊 Temps d'écran du {{ lundi.day }}{{ (' ' ~ mois[lundi.month - 1]) if lundi.month != dimanche.month else '' }}
+          au {{ dimanche.day }} {{ mois[dimanche.month - 1] }}
+        message: >-
+          {%- macro hm(m) -%}{%- set m = m | int(0) -%}
+          {%- if m == 0 -%}0{%- elif m < 60 -%}{{ m }} min{%- else -%}{{ m // 60 }}h{{ ('%02d' | format(m % 60)) if m % 60 else '' }}{%- endif -%}
+          {%- endmacro -%}
+          {%- set noms = ['lun', 'mar', 'mer', 'jeu', 'ven'] -%}
+          {%- set auj = now().weekday() -%}
+          {%- set ns = namespace(lignes=[]) -%}
+          {%- for app, prenom in prenoms.items() -%}
+            {%- set d = donnees.get(app, {}) if donnees is mapping else {} -%}
+            {%- set jours = d.get('jours', {}) -%}
+            {%- set live = {'u': states('input_number.temps_ecran_' ~ app ~ '_utilise') | float(0) | int,
+                            'b': states('input_number.temps_ecran_' ~ app ~ '_bonus') | float(0) | int,
+                            'q': states('sensor.temps_d_ecran_quota_du_jour') | int(0)} -%}
+            {%- set j = namespace(txt=[], total=0, permis=0, bonus=0) -%}
+            {#- Lundi → vendredi : relevé de 23:59, valeurs actuelles pour aujourd'hui, rien pour les jours à venir -#}
+            {%- for i in range(5) if i <= auj -%}
+              {%- set r = live if i == auj else jours.get(i | string) -%}
+              {%- if r -%}
+                {%- set j.total = j.total + r.u -%}
+                {%- set j.permis = j.permis + r.q + r.b -%}
+                {%- set j.bonus = j.bonus + r.b -%}
+                {%- set j.txt = j.txt + [noms[i] ~ ' ' ~ hm(r.u) ~ (('/' ~ hm(r.q + r.b)) if r.q + r.b > 0 else '')] -%}
+              {%- else -%}
+                {%- set j.txt = j.txt + [noms[i] ~ ' ?'] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {#- Week-end, pot commun : samedi = relevé (ou maintenant), dimanche = cumul − samedi -#}
+            {%- if auj >= 5 -%}
+              {%- set sam = live if auj == 5 else jours.get('5') -%}
+              {%- set dim = live if auj == 6 else none -%}
+              {%- if sam or dim -%}
+                {#- cumul : compteurs non remis à 0 samedi soir (cas normal) -#}
+                {%- set cumul = true if (sam and dim and dim.u >= sam.u and dim.b >= sam.b) else false -%}
+                {%- set u_sam = sam.u if sam else 0 -%}
+                {%- set u_dim = ((dim.u - u_sam) if cumul else dim.u) if dim else 0 -%}
+                {%- set b_we = dim.b if cumul else (sam.b if sam else 0) + (dim.b if dim else 0) -%}
+                {%- set q_we = dim.q if cumul else (sam.q if sam else 0) + (dim.q if dim else 0) -%}
+                {%- set j.total = j.total + u_sam + u_dim -%}
+                {%- set j.permis = j.permis + q_we + b_we -%}
+                {%- set j.bonus = j.bonus + b_we -%}
+                {%- set detail = (' (sam ' ~ hm(u_sam) ~ ' + dim ' ~ hm(u_dim) ~ ')') if dim and sam else ('' if sam else ' (sam ?)') -%}
+                {%- set j.txt = j.txt + ['w-e ' ~ hm(u_sam + u_dim) ~ '/' ~ hm(q_we + b_we) ~ detail] -%}
+              {%- else -%}
+                {%- set j.txt = j.txt + ['w-e ?'] -%}
+              {%- endif -%}
+            {%- endif -%}
+            {%- set extras = [] -%}
+            {%- if d.get('ailleurs', 0) | int(0) > 0 -%}{%- set extras = extras + ['dont ' ~ hm(d.ailleurs) ~ ' joué ailleurs'] -%}{%- endif -%}
+            {%- if j.bonus > 0 -%}{%- set extras = extras + ['+' ~ hm(j.bonus) ~ ' ajouté'] -%}{%- endif -%}
+            {%- set n_dem = d.get('demandes', 0) | int(0) -%}
+            {%- set n_acc = d.get('accordees', 0) | int(0) -%}
+            {%- set n_ref = d.get('refusees', 0) | int(0) -%}
+            {%- set suite = [(n_acc ~ ' accordée' ~ ('s' if n_acc > 1 else '') ~ ' +' ~ hm(d.get('min_accordees', 0))) if n_acc else '',
+                             (n_ref ~ ' refusée' ~ ('s' if n_ref > 1 else '')) if n_ref else '',
+                             ((n_dem - n_acc - n_ref) ~ ' sans suite') if n_dem - n_acc - n_ref > 0 else ''] | reject('eq', '') | list -%}
+            {%- set dem = 'aucune demande de temps' if n_dem == 0
+                  else n_dem ~ ' demande' ~ ('s' if n_dem > 1 else '') ~ ' de temps' ~ ((' (' ~ suite | join(', ') ~ ')') if suite else '') -%}
+            {%- set n_ses = d.get('sessions', 0) | int(0) -%}
+            {%- set bloc = '▸ ' ~ prenom ~ ' : ' ~ hm(j.total) ~ ' sur ' ~ hm(j.permis) ~ ' permis'
+                  ~ ((' (' ~ extras | join(', ') ~ ')') if extras else '') ~ '\n'
+                  ~ j.txt | join(' · ') ~ '\n'
+                  ~ ('aucune session' if n_ses == 0 else n_ses ~ ' session' ~ ('s' if n_ses > 1 else '')) ~ ' · ' ~ dem -%}
+            {%- set ns.lignes = ns.lignes + [bloc] -%}
+          {%- endfor -%}
+          {{ ns.lignes | join('\n\n') }}
+    - action: persistent_notification.create
+      data:
+        notification_id: temps_ecran_semaine
+        title: "{{ titre }}"
+        message: "{{ message }}"
+    - if: "{{ not (tester | default(false) | bool(false)) }}"
+      then:
+        - action: script.notifier_parents
+          data:
+            title: "{{ titre }}"
+            message: "{{ message }}"
+
+# --- Automation (config/automation/config/temps_ecran_stats_hebdo) ---
+# alias: "Temps d'écran : résumé hebdomadaire"
+# id: temps_ecran_stats_hebdo
+# description: "Dimanche 20:00 : résumé de la semaine aux parents (script.temps_ecran_stats_envoyer)"
+# mode: single
+# triggers:
+#   - trigger: time
+#     at: "20:00:00"
+# conditions:
+#   - condition: time
+#     weekday: [sun]
+# actions:
+#   - action: script.temps_ecran_stats_envoyer
