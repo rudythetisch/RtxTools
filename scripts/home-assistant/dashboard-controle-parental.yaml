@@ -1023,6 +1023,34 @@ cards:
   card_mod:
     style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
 
+# Résumé de la semaine (2026-12-11) : dernier rapport de script.temps_ecran_stats_envoyer — voir temps-ecran-stats.yaml.
+# L'appui sur la notification du dimanche ouvre cette vue. « Mettre à jour » recalcule la semaine en cours sans rien
+# envoyer aux téléphones (tester: true).
+- type: custom:vertical-stack-in-card
+  cards:
+  - type: markdown
+    content: >-
+      ### {{ state_attr('sensor.temps_d_ecran_semaine', 'rapport_titre') or "📊 Résumé de la semaine" }}
+
+      {{ (state_attr('sensor.temps_d_ecran_semaine', 'rapport') or 'Pas encore de rapport.') | replace('\n', '  \n') }}
+
+      {% set d = state_attr('sensor.temps_d_ecran_semaine', 'rapport_date') %}{% if d %}<sub>Calculé le {{ as_timestamp(d) | timestamp_custom('%d/%m à %H:%M') }}</sub>{% endif %}
+    card_mod:
+      style: 'ha-card { box-shadow: none; background: none; border: none; }'
+  - type: custom:mushroom-chips-card
+    chips:
+    - type: template
+      icon: mdi:refresh
+      icon_color: purple
+      content: Mettre à jour
+      tap_action:
+        action: perform-action
+        perform_action: script.temps_ecran_stats_envoyer
+        data:
+          tester: true
+  card_mod:
+    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
+
 # --- Carte de l'Accueil (views[0], remplace l'ancienne carte « Temps d'écran ») ---
 # type: custom:mushroom-template-card
 # primary: Contrôle parental

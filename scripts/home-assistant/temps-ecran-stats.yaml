@@ -18,6 +18,9 @@
 # 1. Bloc template ci-dessous dans la liste template: de /config/configuration.yaml (à côté de celle de mdm.yaml),
 #    check_config puis recharger Entités de modèle. Le capteur se remplit à partir de là (jours passés : « ? »).
 # 2. Script via l'API (config/script/config/temps_ecran_stats_envoyer) ou Paramètres → Scripts → YAML.
+#    Le script range aussi le rapport dans les attributs rapport / rapport_titre / rapport_date du capteur
+#    (événement temps_ecran_rapport) : carte « Résumé de la semaine » de la vue /lovelace/controle-parental
+#    (dashboard-controle-parental.yaml), où ouvre l'appui sur la notification.
 # 3. Automation via l'API (config/automation/config/temps_ecran_stats_hebdo) ou Paramètres → Automatisations → YAML.
 #    Pour changer le jour ou l'heure : modifier l'automation dans HA (et ici).
 # Nouvel enfant : l'ajouter dans les listes d'entités des déclencheurs du capteur, dans apps (capteur) et dans
@@ -51,6 +54,10 @@ template:
         event_type: call_service
         event_data: {domain: script, service: temps_ecran_retirer}
         id: ailleurs
+      # Dernier rapport envoyé par script.temps_ecran_stats_envoyer, affiché par la carte « Résumé de la semaine »
+      - trigger: event
+        event_type: temps_ecran_rapport
+        id: rapport
     sensor:
       - name: "Temps d'écran semaine"
         unique_id: temps_ecran_semaine
@@ -60,6 +67,9 @@ template:
         # u / b = compteurs utilise / bonus relevés à 23:59 (cumul du week-end le dimanche), q = quota du jour.
         state: "{{ now().strftime('%G-W%V') }}"
         attributes:
+          rapport_titre: "{{ trigger.event.data.titre if trigger.id | default('') == 'rapport' else (this.attributes.rapport_titre | default('')) }}"
+          rapport: "{{ trigger.event.data.message if trigger.id | default('') == 'rapport' else (this.attributes.rapport | default('Pas encore de rapport.')) }}"
+          rapport_date: "{{ now().isoformat() if trigger.id | default('') == 'rapport' else (this.attributes.rapport_date | default('')) }}"
           donnees: >-
             {%- set apps = ['ipad_cyril', 'iphone_tristan', 'iphone_elias'] -%}
             {%- set sem = now().strftime('%G-W%V') -%}
@@ -202,6 +212,11 @@ temps_ecran_stats_envoyer:
             {%- set ns.lignes = ns.lignes + [bloc] -%}
           {%- endfor -%}
           {{ ns.lignes | join('\n\n') }}
+    # Gardé dans sensor.temps_d_ecran_semaine (attributs rapport*) pour la carte du dashboard
+    - event: temps_ecran_rapport
+      event_data:
+        titre: "{{ titre }}"
+        message: "{{ message }}"
     - action: persistent_notification.create
       data:
         notification_id: temps_ecran_semaine
@@ -213,6 +228,8 @@ temps_ecran_stats_envoyer:
           data:
             title: "{{ titre }}"
             message: "{{ message }}"
+            # Appui sur la notification : carte « Résumé de la semaine » (url iOS, clickAction Android)
+            data: {url: /lovelace/controle-parental, clickAction: /lovelace/controle-parental}
 
 # --- Automation (config/automation/config/temps_ecran_stats_hebdo) ---
 # alias: "Temps d'écran : résumé hebdomadaire"
