@@ -67,13 +67,16 @@ template:
         # u / b = compteurs utilise / bonus relevés à 23:59 (cumul du week-end le dimanche), q = quota du jour.
         state: "{{ now().strftime('%G-W%V') }}"
         attributes:
+          semaine: "{{ now().strftime('%G-W%V') }}"
           rapport_titre: "{{ trigger.event.data.titre if trigger.id | default('') == 'rapport' else (this.attributes.rapport_titre | default('')) }}"
           rapport: "{{ trigger.event.data.message if trigger.id | default('') == 'rapport' else (this.attributes.rapport | default('Pas encore de rapport.')) }}"
           rapport_date: "{{ now().isoformat() if trigger.id | default('') == 'rapport' else (this.attributes.rapport_date | default('')) }}"
           donnees: >-
             {%- set apps = ['ipad_cyril', 'iphone_tristan', 'iphone_elias'] -%}
             {%- set sem = now().strftime('%G-W%V') -%}
-            {%- set prec = this.attributes.donnees if this is defined and this.state == sem
+            {#- Semaine lue dans l'attribut semaine (l'état passe à unknown après un rechargement des modèles) -#}
+            {%- set prec = this.attributes.donnees if this is defined
+                  and (this.attributes.semaine | default(this.state)) == sem
                   and this.attributes.donnees is defined and this.attributes.donnees is mapping else {} -%}
             {%- set ns = namespace(out=dict(prec)) -%}
             {%- set t = trigger.id | default('') -%}
