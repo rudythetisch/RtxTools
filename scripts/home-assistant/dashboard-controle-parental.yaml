@@ -1034,6 +1034,7 @@ cards:
 
       {{ (state_attr('sensor.temps_d_ecran_semaine', 'rapport') or 'Pas encore de rapport.') | replace('\n', '  \n') }}
 
+
       {% set d = state_attr('sensor.temps_d_ecran_semaine', 'rapport_date') %}{% if d %}<sub>Calculé le {{ as_timestamp(d) | timestamp_custom('%d/%m à %H:%M') }}</sub>{% endif %}
     card_mod:
       style: 'ha-card { box-shadow: none; background: none; border: none; }'
