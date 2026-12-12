@@ -75,7 +75,8 @@ Relevé via l'API le 2026-10-13.
 
 ### DHCP (LAN)
 
-- Plage dynamique `192.168.10.200–250`, DNS distribué `192.168.10.12`, passerelle `192.168.10.1`.
+- Plage dynamique `192.168.10.200–250`, DNS distribué `192.168.10.1` (relais vers AdGuard, voir ci-dessous), passerelle `192.168.10.1`.
+- **DNS Forwarder** (depuis le 2026-12-12, pour le Wi-Fi guest, voir [[wifi-guest]]) : LAN et localhost, relaie vers `192.168.10.12`, avec `rebind-domain-ok=/tixhon.be/`. Sur OPNsense, reproduire ce relais (Dnsmasq).
 - Sur OPNsense, utiliser le service DHCP par défaut de la version installée (Dnsmasq sur les installations récentes), avec les mêmes paramètres.
 - IP fixes configurées sur les machines elles-mêmes (pas de réservation) : `.2` Proxmox, `.3` TischNAS3, `.5` TischNAS2, `.10` Home Assistant, `.11` NPM, `.12` AdGuard, `.13` homefinance-db, `.18` Scanopy.
 - **34 réservations** :
@@ -119,7 +120,7 @@ Relevé via l'API le 2026-10-13.
 
 ### Non repris
 
-- Résolveur DNS Unbound (désactivé, avec un ancien forward vers `.21`) : c'est AdGuard qui fait le DNS.
+- Résolveur DNS Unbound (désactivé, avec un ancien forward vers `.21`) : c'est AdGuard qui fait le DNS (via le DNS Forwarder pour les clients DHCP).
 - Planification « AllDay », jamais utilisée.
 - Paquet REST API pfSense : OPNsense a sa propre API.
 
