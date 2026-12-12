@@ -63,6 +63,12 @@ input_text:
     name: "Pause familiale : état à rétablir"
     max: 255
     icon: mdi:content-save-outline
+  # Motif affiché (mode Perdu, notifications) : « Pause familiale 🍽️ » par défaut, autre texte pour les pauses
+  # automatiques (pauses-automatiques.yaml, 2026-12-12)
+  pause_familiale_motif:
+    name: "Pause familiale : motif"
+    max: 60
+    icon: mdi:text-short
 
 input_number:
   pause_familiale_duree:
@@ -78,7 +84,9 @@ input_number:
 # ---------------------------------------------------------------- scripts (scripts.yaml)
 # ---------------------------------------------------------------- script.pause_familiale
 # Champs : duree (minutes depuis maintenant ; absent = input_number.pause_familiale_duree),
-#          prolonger (minutes ajoutées à la fin d'une pause en cours, ex. +15).
+#          prolonger (minutes ajoutées à la fin d'une pause en cours, ex. +15),
+#          motif (texte du mode Perdu et des notifications ; absent = « Pause familiale 🍽️ »). Pendant une pause,
+#          le motif du début est gardé.
 # Si une pause est déjà en cours, seule l'heure de fin change (et le message du mode Perdu).
 pause_familiale:
   alias: "Pause familiale : commencer / prolonger"
@@ -92,6 +100,9 @@ pause_familiale:
     prolonger:
       name: Prolonger de (min)
       selector: {number: {min: 5, max: 120, step: 5, unit_of_measurement: min}}
+    motif:
+      name: Motif
+      selector: {text: {}}
   variables:
     mdm_tous:
       ipad_cyril: {prenom: Cyril}
@@ -118,12 +129,15 @@ pause_familiale:
         {{ (now().timestamp() + (duree if duree is defined and duree else states('input_number.pause_familiale_duree')) | int(30) * 60) | int }}
       {% endif %}
     heure: "{{ fin | int | timestamp_custom('%H:%M') }}"
-    message: "Pause familiale 🍽️ jusqu'à {{ heure }}"
+    motif_txt: >-
+      {% set m = states('input_text.pause_familiale_motif') if en_cours else (motif if motif is defined else '') %}
+      {{ m if m and m not in ['unknown', 'unavailable'] else 'Pause familiale 🍽️' }}
+    message: "{{ motif_txt }} jusqu'à {{ heure }}"
   sequence:
     - if: "{{ not en_cours and mdm | length + internet | length == 0 }}"
       then:
         - action: script.notifier_parents
-          data: {title: "Pause familiale", message: "Aucun appareil coché dans la liste : rien n'a été fait."}
+          data: {title: "{{ motif_txt }}", message: "Aucun appareil coché dans la liste : rien n'a été fait."}
         - stop: "Aucun appareil coché"
     - action: input_datetime.set_datetime
       target: {entity_id: input_datetime.pause_familiale_fin}
@@ -141,7 +155,7 @@ pause_familiale:
                 continue_on_error: true
                 data: {appareil: "{{ repeat.item }}", verrouiller: true, message: "{{ message }}"}
         - action: script.notifier_parents
-          data: {title: "⏸ Pause familiale prolongée", message: "Jusqu'à {{ heure }}."}
+          data: {title: "⏸ {{ motif_txt }} : prolongée", message: "Jusqu'à {{ heure }}."}
         - stop: "Pause prolongée"
 
     # Photo de l'état avant la pause : on ne rétablira que ce que la pause change
@@ -170,6 +184,9 @@ pause_familiale:
       target: {entity_id: input_text.pause_familiale_etat}
       data:
         value: "{{ {'v': a_verrouiller, 'i': a_couper, 'm': minuteurs, 's': sessions} | to_json }}"
+    - action: input_text.set_value
+      target: {entity_id: input_text.pause_familiale_motif}
+      data: {value: "{{ motif_txt }}"}
     - action: input_boolean.turn_on
       target: {entity_id: input_boolean.pause_familiale}
 
@@ -209,7 +226,7 @@ pause_familiale:
 
     - action: script.notifier_parents
       data:
-        title: "⏸ Pause familiale jusqu'à {{ heure }}"
+        title: "⏸ {{ motif_txt }} jusqu'à {{ heure }}"
         message: >-
           {% if mdm %}Verrouillés : {% for a in mdm %}{{ mdm[a].prenom }}{{ ', ' if not loop.last }}{% endfor %}{% if sessions %} (session arrêtée, temps restant gardé){% endif %}. {% endif %}
           {% if a_couper %}Internet coupé : {% for a in a_couper %}{{ internet[a].nom }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}
@@ -235,6 +252,9 @@ pause_familiale_fin:
       switch: {nom: "Switch", ip: 192.168.10.92}
       apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
+    motif_txt: >-
+      {% set m = states('input_text.pause_familiale_motif') %}
+      {{ m if m and m not in ['unknown', 'unavailable'] else 'Pause familiale' }}
   sequence:
     - condition: state
       entity_id: input_boolean.pause_familiale
@@ -277,7 +297,7 @@ pause_familiale_fin:
 
     - action: script.notifier_parents
       data:
-        title: "▶ Pause familiale terminée{{ '' if raison | default('annulee') == 'fin' else ' (avant l’heure)' }}"
+        title: "▶ {{ motif_txt }} : terminée{{ '' if raison | default('annulee') == 'fin' else ' (avant l’heure)' }}"
         message: >-
           Appareils débloqués (code de l'appareil demandé).
           {% for a in etat.s | default([]) if a in mdm %}{{ mdm[a].prenom }} peut relancer sa session depuis « Mon temps » (reste {{ states(mdm[a].sensor) | int(0) }} min). {% endfor %}
@@ -332,12 +352,15 @@ pause_familiale_fin:
     appareil: "{{ trigger.entity_id | replace('input_boolean.temps_ecran_', '') | replace('_session', '') }}"
     noms: {ipad_cyril: "l'iPad de Cyril", iphone_tristan: "l'iPhone de Tristan", iphone_elias: "l'iPhone d'Elias"}
     heure: "{{ as_timestamp(states('input_datetime.pause_familiale_fin'), 0) | timestamp_custom('%H:%M') }}"
+    motif_txt: >-
+      {% set m = states('input_text.pause_familiale_motif') %}
+      {{ m if m and m not in ['unknown', 'unavailable'] else 'Pause familiale 🍽️' }}
   actions:
     - action: script.temps_ecran_session
       data: {appareil: "{{ appareil }}", demarrer: false}
     - delay: {seconds: 5}
     - action: script.mdm_mode_perdu
-      data: {appareil: "{{ appareil }}", verrouiller: true, message: "Pause familiale 🍽️ jusqu'à {{ heure }}"}
+      data: {appareil: "{{ appareil }}", verrouiller: true, message: "{{ motif_txt }} jusqu'à {{ heure }}"}
     - action: script.notifier_parents
       data:
-        message: "Session refusée sur {{ noms[appareil] | default(appareil) }} : pause familiale jusqu'à {{ heure }}."
+        message: "Session refusée sur {{ noms[appareil] | default(appareil) }} : {{ motif_txt }} jusqu'à {{ heure }}."
