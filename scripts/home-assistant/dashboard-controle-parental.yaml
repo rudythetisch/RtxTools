@@ -12,6 +12,8 @@
 # Installation : config complète du dashboard (lovelace/config/save, url_path controle-parental), pas une vue à coller.
 # ⚠️ Ne pas utiliser hass/scripts/dashboard/build_dashboard.py ni push_dashboard.mjs (ils ignorent ce dashboard).
 # Cartes custom requises : mushroom, vertical-stack-in-card, card-mod. Cartes « heading » : HA ≥ 2024.10.
+# Accès : `visible` limite les 8 vues à Rudy et Céline (ids utilisateurs HA), comme les autres dashboards. Masquage seulement, pas un blocage ;
+# l'entrée reste dans la barre latérale des enfants. À garder sur toute nouvelle vue (sinon les enfants, qui ont un compte HA, la voient).
 
 title: Contrôle parental
 views:
@@ -347,6 +349,9 @@ views:
         style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
       badge_icon: '{% if states(''input_text.temps_ecran_ipad_cyril_demande'') not in ['''', ''unknown'', ''unavailable''] %}mdi:hand-wave{% elif is_state(''switch.verrouillage_ipad_cyril'',''on'') %}mdi:lock{% endif %}'
       badge_color: '{{ ''orange'' if states(''input_text.temps_ecran_ipad_cyril_demande'') not in ['''', ''unknown'', ''unavailable''] else ''deep-purple'' }}'
+      multiline_secondary: true
+      grid_options:
+        columns: 12
     - type: custom:mushroom-template-card
       entity: switch.internet_iphone_tristan
       primary: Tristan
@@ -362,6 +367,9 @@ views:
         style: 'ha-card { border-left: 4px solid rgb(33, 150, 243); background: rgba(33, 150, 243, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
       badge_icon: '{% if states(''input_text.temps_ecran_iphone_tristan_demande'') not in ['''', ''unknown'', ''unavailable''] %}mdi:hand-wave{% elif is_state(''switch.verrouillage_iphone_tristan'',''on'') %}mdi:lock{% endif %}'
       badge_color: '{{ ''orange'' if states(''input_text.temps_ecran_iphone_tristan_demande'') not in ['''', ''unknown'', ''unavailable''] else ''deep-purple'' }}'
+      multiline_secondary: true
+      grid_options:
+        columns: 12
     - type: custom:mushroom-template-card
       entity: switch.internet_iphone_elias
       primary: Elias
@@ -377,6 +385,9 @@ views:
         style: 'ha-card { border-left: 4px solid rgb(0, 150, 136); background: rgba(0, 150, 136, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
       badge_icon: '{% if states(''input_text.temps_ecran_iphone_elias_demande'') not in ['''', ''unknown'', ''unavailable''] %}mdi:hand-wave{% elif is_state(''switch.verrouillage_iphone_elias'',''on'') %}mdi:lock{% endif %}'
       badge_color: '{{ ''orange'' if states(''input_text.temps_ecran_iphone_elias_demande'') not in ['''', ''unknown'', ''unavailable''] else ''deep-purple'' }}'
+      multiline_secondary: true
+      grid_options:
+        columns: 12
     - type: heading
       heading: Autres appareils
       heading_style: subtitle
@@ -394,6 +405,7 @@ views:
         action: more-info
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+      multiline_secondary: true
     - type: custom:mushroom-template-card
       entity: switch.internet_switch
       primary: Switch
@@ -407,6 +419,7 @@ views:
         action: more-info
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+      multiline_secondary: true
   - type: grid
     cards:
     - type: heading
@@ -418,7 +431,7 @@ views:
       - type: custom:mushroom-template-card
         entity: input_boolean.pause_familiale
         primary: Pause familiale
-        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
+        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils choisis dans l''onglet Pauses{% endif %}'
         icon: mdi:silverware-fork-knife
         icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
         tap_action:
@@ -428,6 +441,7 @@ views:
           action: more-info
         card_mod:
           style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        multiline_secondary: true
       - type: custom:mushroom-chips-card
         alignment: center
         chips:
@@ -535,6 +549,9 @@ views:
                 text: Terminer la pause familiale maintenant ?
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 - title: Cyril
   path: cyril
   icon: mdi:tablet
@@ -796,6 +813,9 @@ views:
           action: more-info
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 - title: Tristan
   path: tristan
   icon: mdi:cellphone
@@ -1057,6 +1077,9 @@ views:
           action: more-info
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(33, 150, 243); background: rgba(33, 150, 243, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 - title: Elias
   path: elias
   icon: mdi:cellphone
@@ -1318,6 +1341,9 @@ views:
           action: more-info
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(0, 150, 136); background: rgba(0, 150, 136, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 - title: TV et Switch
   path: autres
   icon: mdi:television
@@ -1447,6 +1473,9 @@ views:
             action: more-info
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 - title: Pauses
   path: pauses
   icon: mdi:silverware-fork-knife
@@ -1473,6 +1502,7 @@ views:
           action: more-info
         card_mod:
           style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        multiline_secondary: true
       - type: custom:mushroom-chips-card
         alignment: center
         chips:
@@ -1613,7 +1643,7 @@ views:
       heading_style: subtitle
       icon: mdi:calendar-clock
     - type: markdown
-      content: Interrupteur coupé = pause suspendue. Mêmes appareils que ci-contre.
+      content: Interrupteur coupé = pause suspendue. Mêmes appareils que la pause familiale.
       card_mod:
         style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
     - type: entities
@@ -1642,6 +1672,9 @@ views:
         name: '  durée'
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 - title: Semaine
   path: semaine
   icon: mdi:chart-bar
@@ -1675,6 +1708,9 @@ views:
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(63, 81, 181); background: rgba(63, 81, 181, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
     column_span: 2
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 - title: Réglages
   path: reglages
   icon: mdi:cog-outline
@@ -1766,6 +1802,9 @@ views:
         name: Autre durée à retirer (min)
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  visible:
+  - user: bbe3fdbcbc1a4ed5817a5e60f9124e20
+  - user: 3fb4c6fa4fca40b489d98d82cd7f9b89
 
 # --- Carte de l'Accueil (dashboard par défaut, views[0]) : seule trace du contrôle parental sur l'Accueil ---
 # type: custom:mushroom-template-card

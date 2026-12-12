@@ -78,7 +78,7 @@ Home Assistant (VM 100)                      iPad / iPhone (supervisé)
 
 ## Utilisation au quotidien (Home Assistant)
 
-Depuis le 2026-12-12, tout le contrôle parental vit dans un **dashboard dédié « Contrôle parental »** (`/controle-parental`, entrée dans la barre latérale ; YAML : [scripts/home-assistant/dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml)). Sur l'Accueil ne reste que la tuile résumé « Contrôle parental » (appareils coupés, appareil verrouillé, session en cours, pause familiale), qui ouvre la page Aperçu. L'ancienne vue `/lovelace/controle-parental` du dashboard par défaut est supprimée.
+Depuis le 2026-12-12, tout le contrôle parental vit dans un **dashboard dédié « Contrôle parental »** (`/controle-parental`, entrée dans la barre latérale ; YAML : [scripts/home-assistant/dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml)). Sur l'Accueil ne reste que la tuile résumé « Contrôle parental » (appareils coupés, appareil verrouillé, session en cours, pause familiale), qui ouvre la page Aperçu. L'ancienne vue `/lovelace/controle-parental` du dashboard par défaut est supprimée. Les 8 pages ont `visible` limité à Rudy et Céline : les enfants, qui ont un compte HA, ne voient pas les pages (l'entrée reste dans leur barre latérale). C'est un masquage, pas un blocage ; à garder sur toute nouvelle page.
 
 Pages (onglets), lisibles sur téléphone. Chaque enfant a une couleur d'accent fixe (Cyril violet, Tristan bleu, Elias sarcelle) ; l'orange signale les demandes et les pauses :
 
