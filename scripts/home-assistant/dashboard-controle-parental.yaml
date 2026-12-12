@@ -8,12 +8,13 @@ path: controle-parental
 icon: mdi:human-male-child
 cards:
 # Pause familiale (2026-12-05) : tous les appareils des enfants coupés pour une durée — voir pause-familiale.yaml
+# + pauses automatiques (2026-12-12) : interrupteurs, heures et durées en bas de la carte — voir pauses-automatiques.yaml
 - type: custom:vertical-stack-in-card
   cards:
   - type: custom:mushroom-template-card
     entity: input_boolean.pause_familiale
     primary: Pause familiale
-    secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ En cours jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
+    secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
     icon: mdi:silverware-fork-knife
     icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
     tap_action:
@@ -143,6 +144,29 @@ cards:
       name: Switch
     - entity: input_boolean.pause_familiale_inclure_apple_tv
       name: Apple TV
+    # Pauses automatiques (2026-12-12) — voir pauses-automatiques.yaml
+    - type: section
+      label: Pauses automatiques (interrupteur coupé = suspendue ; mêmes appareils cochés)
+    - entity: binary_sensor.jour_d_ecole
+      name: Aujourd'hui, jour d'école (congés FWB)
+    - entity: input_boolean.pause_auto_ecole_matin
+      name: École, matin (lun–ven)
+    - entity: input_datetime.pause_auto_ecole_matin_heure
+      name: '  heure'
+    - entity: input_number.pause_auto_ecole_matin_duree
+      name: '  durée'
+    - entity: input_boolean.pause_auto_ecole_soir
+      name: École, soir jusqu'au lendemain (lun–ven)
+    - entity: input_datetime.pause_auto_ecole_soir_heure
+      name: '  début'
+    - entity: input_datetime.pause_auto_ecole_soir_fin
+      name: '  fin (lendemain)'
+    - entity: input_boolean.pause_auto_athletisme
+      name: Athlétisme (samedi)
+    - entity: input_datetime.pause_auto_athletisme_heure
+      name: '  heure'
+    - entity: input_number.pause_auto_athletisme_duree
+      name: '  durée'
     card_mod:
       style: 'ha-card { box-shadow: none; background: none; border: none; }'
   card_mod:

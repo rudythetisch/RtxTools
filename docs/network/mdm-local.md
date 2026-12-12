@@ -18,6 +18,7 @@ Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhone Xs de Tristan ajout
 | Résumé hebdomadaire du temps d'écran aux parents (dimanche 20:00) | ✅ (à déployer) | Par enfant : temps décompté par jour face au quota, total de la semaine, temps ajouté, joué ailleurs, sessions, demandes de temps (accordées / refusées / sans suite). `sensor.temps_d_ecran_semaine` relève les compteurs à 23:59, `script.temps_ecran_stats_envoyer` (à la demande, `tester: true` = notification HA seulement), automation `temps_ecran_stats_hebdo`. Voir [temps-ecran-stats.yaml](../../scripts/home-assistant/temps-ecran-stats.yaml) |
 | Mode réduit (seules quelques apps essentielles) | ✅ | Profil `be.tixhon.mdm.restrictions.reduit` (`whitelistedAppBundleIDs`) installé/retiré par HA |
 | Pause familiale : tous les appareils des enfants coupés pour 15 min à 4 h, puis remis comme avant | ✅ (à déployer) | HA : mode Perdu (MDM) + coupure Internet (sans MDM), sessions arrêtées sans perte de temps. Voir [Pause familiale](#pause-familiale-2026-12-05) |
+| Pauses automatiques : jours d'école 08:00 (15 min) et 19:00 → lendemain 07:00, samedi 09:20 (15 min), suspendables dans HA | ✅ (à déployer) | Automation `pauses_automatiques` → `script.pause_familiale` avec un motif ; `binary_sensor.jour_d_ecole` (congés FWB). Voir [Pauses automatiques](#pauses-automatiques-2026-12-12) |
 | Alerte si le profil MDM est retiré | ✅ | Webhook NanoMDM → HA : notification + coupure Internet |
 | Mesurer le temps d'écran réel | ❌ | Apple ne le donne à aucun MDM (seulement à Temps d'écran / Partage familial) |
 | Empêcher le retrait du profil MDM | ❌ | Réservé aux appareils inscrits via Apple Business/School Manager. Compensé par l'alerte |
@@ -129,11 +130,30 @@ Couper d'un coup tous les appareils des enfants pendant une durée choisie (repa
 - **Redémarrage de HA** pendant une pause : les entrées gardent leur état, et l'automation de fin vérifie au démarrage et toutes les 5 min.
 - **Limite** : hors du Wi-Fi de la maison (iPhone en 4G), le mode Perdu n'arrive qu'au retour sur le Wi-Fi (voir Architecture).
 
+- **Motif** (2026-12-12) : champ `motif` de `script.pause_familiale` (texte du mode Perdu et des notifications, gardé dans `input_text.pause_familiale_motif` pendant la pause ; absent = « Pause familiale 🍽️ »). Utilisé par les [pauses automatiques](#pauses-automatiques-2026-12-12).
+
 **Depuis le téléphone des parents** :
 
 - App Home Assistant (iPhone de Rudy, Samsung de Céline) : vue Contrôle parental, carte « Pause familiale » en tête. La tuile « Contrôle parental » de l'Accueil affiche « ⏸ Pause familiale jusqu'à HH:MM ».
 - iPhone, en un geste : app **Raccourcis** → nouveau raccourci → action Home Assistant « Exécuter une action » (*Perform Action*) → `script.pause_familiale`, données `{"duree": 30}` ; le nommer « Pause familiale » pour le lancer par Siri, depuis l'écran d'accueil ou un widget. Même chose avec `script.pause_familiale_fin` pour « Fin de la pause ».
 - Android (Céline) : widget Home Assistant « Action » sur l'écran d'accueil → `script.pause_familiale`, données `{"duree": 30}`.
+
+### Pauses automatiques (2026-12-12)
+
+Pause familiale lancée toute seule à heure fixe, demandée par Rudy. YAML : [scripts/home-assistant/pauses-automatiques.yaml](../../scripts/home-assistant/pauses-automatiques.yaml). **Pas encore appliqué dans HA.**
+
+| Pause | Jours | Début | Fin | Motif affiché |
+|---|---|---|---|---|
+| École, matin (`ecole_matin`) | Jours d'école | 08:00 | +15 min | « Départ à l'école 🎒 » |
+| École, soir (`ecole_soir`) | Jours d'école (le vendredi soir aussi, jusqu'au samedi matin) | 19:00 | lendemain 07:00 | « Bonne nuit 🌙 » |
+| Athlétisme (`athletisme`) | Samedi (vacances comprises) | 09:20 | +15 min | « Départ à l'athlétisme 🏃 » |
+
+- **Même mécanisme que la pause familiale** : appareils cochés dans la liste de la carte, mode Perdu / Internet coupé, état rétabli à la fin, garde contre les sessions lancées pendant la pause, « +15 » et « Terminer » disponibles.
+- **Temps d'écran** : une session en cours est arrêtée au début (le décompte s'arrête, le temps restant est gardé), rien n'est décompté pendant la pause, et la session ne redémarre pas toute seule à la fin.
+- **Suspendre** : interrupteur `input_boolean.pause_auto_<id>` (en bas de la carte « Pause familiale ») ; coupé = la pause ne se lance plus jusqu'à ce qu'on le rallume. Heures (`input_datetime.pause_auto_<id>_heure`), durées (`input_number.pause_auto_<id>_duree`) et fin du soir (`input_datetime.pause_auto_ecole_soir_fin`) réglables au même endroit.
+- **Pause déjà en cours** à l'heure prévue : la pause automatique est sautée (elle ne raccourcit pas une pause lancée à la main).
+- **Jours d'école** : `binary_sensor.jour_d_ecole` (template) = lun–ven hors congés de la Fédération Wallonie-Bruxelles 2026-2027 (Toussaint 19–30/10, 2/11, 11/11, hiver 21/12–1/1, détente 22/2–5/3, lundi de Pâques 29/3, printemps 26/4–7/5, Pentecôte 17/5, été 3/7–29/8/2027). **À compléter chaque été** (attribut `calendrier_jusqu_au`) ; après cette date, tous les lun–ven comptent. Jour sans école imprévu : couper l'interrupteur ce jour-là.
+- **À vérifier** au premier soir : réveil des iPhones pendant le mode Perdu de nuit (Apple ne documente pas si l'alarme sonne).
 
 ### Comptes HA des enfants (2026-11-29)
 
@@ -160,7 +180,8 @@ Couper d'un coup tous les appareils des enfants pendant une durée choisie (repa
 | Automation `temps_ecran_garde_fous`, `sensor.ipad_cyril_trafic_pf` | Arrêt sur inactivité réseau |
 | Automations `temps_ecran_portail_basculer` (webhook du portail, LAN) et `temps_ecran_portail_etat` (pousse restant/session/actif via `rest_command.portail_etat` à chaque changement, au démarrage, toutes les 5 min ; `inactivite` = 0 pour les appareils sans arrêt sur inactivité, sinon la page affiche la règle des 10 min) | Icône « Mon temps » |
 | Automation `temps_ecran_portail_demande` (webhook du portail, LAN) + `rest_command.portail_reponse` | Demande de temps → notification actionnable → temps ajouté, réponse affichée sur la page |
-| `script.pause_familiale` (duree, prolonger), `script.pause_familiale_fin` (raison), automations `pause_familiale_minuteur` et `pause_familiale_garde`, `input_boolean.pause_familiale`, `input_datetime.pause_familiale_fin`, `input_text.pause_familiale_etat`, `input_number.pause_familiale_duree` | Pause familiale ([pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml)) |
+| `script.pause_familiale` (duree, prolonger), `script.pause_familiale_fin` (raison), automations `pause_familiale_minuteur` et `pause_familiale_garde`, `input_boolean.pause_familiale`, `input_datetime.pause_familiale_fin`, `input_text.pause_familiale_etat`, `input_number.pause_familiale_duree` | Pause familiale ([pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml)) ; `input_text.pause_familiale_motif` (2026-12-12) |
+| Automation `pauses_automatiques`, `binary_sensor.jour_d_ecole`, `input_boolean.pause_auto_<id>`, `input_datetime.pause_auto_<id>_heure`, `input_number.pause_auto_<id>_duree`, `input_datetime.pause_auto_ecole_soir_fin` | Pauses automatiques ([pauses-automatiques.yaml](../../scripts/home-assistant/pauses-automatiques.yaml)) |
 | Automation `mdm_evenements` (webhook, LAN, POST) | `mdm.CheckOut` → notification + coupure Internet ; commande HA refusée → notification |
 
 YAML (rest_command, input_boolean, input_number, template) : [scripts/home-assistant/mdm.yaml](../../scripts/home-assistant/mdm.yaml), dans `/config/configuration.yaml`. Scripts, automations et dashboard sont créés via l'API (pas dans le dépôt, décrits ici).
@@ -269,3 +290,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - 2026-12-05 : iPhone Xs de Tristan (variante iPhone) : restrictions de base par appareil (Contacts et Plans visibles), icône « Mon temps », sessions et mode réduit HA, mode Perdu, carte dans « Contrôle parental », .97 dans `ENFANTS_MDM`. Pas d'arrêt sur inactivité pour lui (4G invisible pour pfSense). `reconcilier.py` ne retire plus de la file que les commandes du mode réduit.
 - 2026-12-05 : pause familiale (tous les appareils des enfants coupés pour une durée, état rétabli à la fin), carte en tête de « Contrôle parental », raccourcis téléphone.
 - 2026-12-06 : iPhone 14 Pro d'Elias supervisé et inscrit. Réservation DHCP .99 sur la MAC matérielle, .99 dans `ENFANTS_MDM`, baux Kea supprimés. Restrictions de base (Contacts et Plans visibles, SumUp Business masquée), icône « Mon temps », mode réduit propre à l'appareil (Bitwarden et JBL One en plus, `restrictions-reduit-iphone_elias.mobileconfig`, base64 dans `profils_b64` de `script.mdm_mode_reduit`). HA : helpers, sensor, switch de verrouillage, sessions, mode Perdu, demande de temps, carte dans « Contrôle parental », pause familiale (passé dans `mdm_tous`). Pas d'arrêt sur inactivité (`inactivite` = 0, comme Tristan). Test réel : mode réduit → session (retiré) → arrêt (réinstallé), tous `Acknowledged`. Ajouté à `UDIDS` de `reconcilier.py` ensuite. Sauvegardes : `/config/backup-elias-20261206/` (HA), `/root/backup-elias-20261206-1312/` (LXC 123).
+- 2026-12-12 : pauses automatiques (jours d'école 08:00 15 min et 19:00 → lendemain 07:00, samedi 09:20 15 min), suspendables depuis la carte « Pause familiale » ; champ `motif` de `script.pause_familiale`.

@@ -1,0 +1,154 @@
+# Pauses automatiques (2026-12-12) — pause familiale lancée toute seule à heure fixe, suspendable depuis HA.
+# Voir docs/network/mdm-local.md, section « Pauses automatiques ».
+#
+# Pauses demandées par Rudy :
+#   - ecole_matin : jours d'école (lun–ven hors congés scolaires), 08:00, 15 min (départ à l'école) ;
+#   - ecole_soir  : jours d'école, 19:00 (après le souper) jusqu'au lendemain 07:00 (heure de fin réglable,
+#                   input_datetime.pause_auto_ecole_soir_fin ; le vendredi soir, jusqu'au samedi matin) ;
+#   - athletisme  : samedi, 09:20, 15 min (départ à l'athlétisme ; le samedi, même en vacances).
+#
+# Chaque pause a son interrupteur (input_boolean.pause_auto_<id>, on = active), son heure
+# (input_datetime.pause_auto_<id>_heure) et sa durée (input_number.pause_auto_<id>_duree ; pour le soir, une heure
+# de fin le lendemain : input_datetime.pause_auto_ecole_soir_fin), réglables sur la carte
+# « Pause familiale » du dashboard. Couper l'interrupteur suspend la pause jusqu'à ce qu'on le rallume.
+#
+# La pause automatique appelle script.pause_familiale (pause-familiale.yaml) avec un motif : mêmes appareils (liste
+# cochée), même fonctionnement. En particulier, une session en cours est arrêtée (le décompte du quota s'arrête, le
+# temps restant est gardé), rien n'est décompté pendant la pause et la session ne redémarre pas toute seule.
+# Si une pause est déjà en cours à l'heure prévue, la pause automatique est sautée (elle ne raccourcit ni ne
+# remplace une pause lancée à la main).
+#
+# Jours d'école : binary_sensor.jour_d_ecole (template), lun–ven hors congés de la Fédération Wallonie-Bruxelles
+# (liste ci-dessous, année 2026-2027 + rentrée 2027). À compléter chaque été avec le calendrier de l'année suivante
+# (après la dernière date de la liste, tous les lun–ven comptent comme jours d'école). Jour sans école imprévu
+# (malade, journée pédagogique) : couper l'interrupteur de la pause ce jour-là.
+#
+# Installation :
+# Le fichier a deux documents YAML (séparés par ---) : configuration.yaml, automations.
+# Prérequis : pause-familiale.yaml à jour (champ motif + input_text.pause_familiale_motif, 2026-12-12).
+# 1. /config/configuration.yaml : blocs input_boolean, input_datetime, input_number (sous les clés existantes) et
+#    template (sous la clé template: existante s'il y en a une), puis recharger ces entrées et les entités template.
+#    Après création : passer les trois interrupteurs à « on », régler les heures (08:00, 19:00, 09:20), la fin du soir
+#    (07:00) et les durées (15) une fois. Pas de `initial:` : il écraserait les réglages de Rudy à chaque redémarrage de HA.
+# 2. Automation pauses_automatiques (API config/automation/config/<id>).
+# 3. Lignes « Pauses automatiques » dans la carte « Pause familiale » : dashboard-controle-parental.yaml.
+
+# ---------------------------------------------------------------- configuration.yaml
+input_boolean:
+  pause_auto_ecole_matin:
+    name: "Pause auto : école, matin"
+    icon: mdi:school
+  pause_auto_ecole_soir:
+    name: "Pause auto : école, soir"
+    icon: mdi:weather-night
+  pause_auto_athletisme:
+    name: "Pause auto : athlétisme (samedi)"
+    icon: mdi:run-fast
+
+input_datetime:
+  pause_auto_ecole_matin_heure:
+    name: "Pause auto école matin : heure"
+    has_date: false
+    has_time: true
+  pause_auto_ecole_soir_heure:
+    name: "Pause auto école soir : heure"
+    has_date: false
+    has_time: true
+  pause_auto_athletisme_heure:
+    name: "Pause auto athlétisme : heure"
+    has_date: false
+    has_time: true
+  # Fin de la pause du soir, le lendemain
+  pause_auto_ecole_soir_fin:
+    name: "Pause auto école soir : fin (lendemain)"
+    has_date: false
+    has_time: true
+
+input_number:
+  pause_auto_ecole_matin_duree:
+    name: "Pause auto école matin : durée"
+    min: 5
+    max: 120
+    step: 5
+    unit_of_measurement: min
+    mode: box
+    icon: mdi:timer-outline
+  pause_auto_athletisme_duree:
+    name: "Pause auto athlétisme : durée"
+    min: 5
+    max: 120
+    step: 5
+    unit_of_measurement: min
+    mode: box
+    icon: mdi:timer-outline
+
+template:
+  - binary_sensor:
+      - name: "Jour d'école"
+        unique_id: jour_d_ecole
+        icon: mdi:school-outline
+        # Congés FWB 2026-2027 (primaire et secondaire), bornes incluses, puis été 2027 jusqu'à la veille de la
+        # rentrée (lundi 30/08/2027, dernier lundi d'août).
+        state: >-
+          {% set conges = [
+            ['2026-10-19', '2026-10-30'], ['2026-11-02', '2026-11-02'], ['2026-11-11', '2026-11-11'],
+            ['2026-12-21', '2027-01-01'], ['2027-02-22', '2027-03-05'], ['2027-03-29', '2027-03-29'],
+            ['2027-04-26', '2027-05-07'], ['2027-05-17', '2027-05-17'], ['2027-07-03', '2027-08-29']
+          ] %}
+          {% set d = now().strftime('%Y-%m-%d') %}
+          {% set ns = namespace(conge=false) %}
+          {% for c in conges %}{% if c[0] <= d <= c[1] %}{% set ns.conge = true %}{% endif %}{% endfor %}
+          {{ now().isoweekday() <= 5 and not ns.conge }}
+        attributes:
+          calendrier_jusqu_au: "2027-08-29"
+
+---
+# ---------------------------------------------------------------- automations (automations.yaml)
+# ---------------------------------------------------------------- automation pauses_automatiques
+- alias: "Pauses automatiques (école, athlétisme)"
+  id: pauses_automatiques
+  mode: queued
+  triggers:
+    - trigger: time
+      at: input_datetime.pause_auto_ecole_matin_heure
+      id: ecole_matin
+    - trigger: time
+      at: input_datetime.pause_auto_ecole_soir_heure
+      id: ecole_soir
+    - trigger: time
+      at: input_datetime.pause_auto_athletisme_heure
+      id: athletisme
+  variables:
+    pauses:
+      ecole_matin: {motif: "Départ à l'école 🎒", jour: ecole}
+      ecole_soir: {motif: "Bonne nuit 🌙", jour: ecole}
+      athletisme: {motif: "Départ à l'athlétisme 🏃", jour: samedi}
+    p: "{{ pauses[trigger.id] }}"
+    # Minutes de pause : durée réglée, ou pour le soir jusqu'à l'heure de fin du lendemain
+    duree: >-
+      {% if trigger.id == 'ecole_soir' %}
+        {% set f = today_at(states('input_datetime.pause_auto_ecole_soir_fin')) %}
+        {% if f <= now() %}{% set f = f + timedelta(days=1) %}{% endif %}
+        {{ ((f - now()).total_seconds() / 60) | round(0, 'ceil') | int }}
+      {% else %}
+        {{ states('input_number.pause_auto_' ~ trigger.id ~ '_duree') | int(15) }}
+      {% endif %}
+  conditions:
+    # Pause active (interrupteur)
+    - condition: template
+      value_template: "{{ is_state('input_boolean.pause_auto_' ~ trigger.id, 'on') }}"
+    # Bon jour
+    - condition: template
+      value_template: >-
+        {{ is_state('binary_sensor.jour_d_ecole', 'on') if p.jour == 'ecole' else now().isoweekday() == 6 }}
+  actions:
+    - if:
+        - condition: state
+          entity_id: input_boolean.pause_familiale
+          state: "on"
+      then:
+        - stop: "Pause déjà en cours : pause automatique sautée"
+    - action: script.pause_familiale
+      data:
+        duree: "{{ duree | int(15) }}"
+        motif: "{{ p.motif }}"
