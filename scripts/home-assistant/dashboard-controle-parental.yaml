@@ -1,1082 +1,1773 @@
-# Dashboard HA « Contrôle parental » (issue #13)
-# Vue normale du dashboard par défaut (path controle-parental), remplace l'ancienne sous-vue temps-ecran.
-# À coller dans HA : dashboard > modifier > vue > éditeur YAML. Carte de résumé de l'Accueil en bas du fichier (commentée).
-# Cartes custom requises : mushroom, vertical-stack-in-card, card-mod.
+# Dashboard HA dédié « Contrôle parental » (2026-12-12) : /controle-parental, entrée dans la barre latérale.
+# Remplace la vue /lovelace/controle-parental du dashboard par défaut (ancienne version : historique git de ce fichier).
+# Vues (type sections, lisibles sur téléphone) :
+#   apercu   : demandes de temps en attente, mode sessions + quota du jour, Tout couper / Tout rétablir,
+#              une tuile par enfant (badge 🙋 demande ou 🔒 verrouillé, appui = page de l'enfant), Apple TV, Switch, pause familiale
+#   cyril / tristan / elias : demande en attente, session et +15/+30/+60, « Joué ailleurs » (−15/−30/−60/−autre), verrouiller / Internet
+#   autres   : Apple TV et Switch (minuteurs réseau, pas de MDM)
+#   pauses   : pause familiale (durées, prolonger, terminer), appareils concernés, pauses automatiques
+#   semaine  : résumé hebdo (temps-ecran-stats.yaml) ; la notification du dimanche ouvre cette vue
+#   reglages : mode sessions, quotas par jour, arrêt sur inactivité (iPad), durée « − autre »
+# Couleur d'accent fixe par enfant : Cyril violet, Tristan bleu, Elias sarcelle ; orange = demandes et pauses ; gris-bleu = TV/Switch.
+# Installation : config complète du dashboard (lovelace/config/save, url_path controle-parental), pas une vue à coller.
+# ⚠️ Ne pas utiliser hass/scripts/dashboard/build_dashboard.py ni push_dashboard.mjs (ils ignorent ce dashboard).
+# Cartes custom requises : mushroom, vertical-stack-in-card, card-mod. Cartes « heading » : HA ≥ 2024.10.
 
 title: Contrôle parental
-path: controle-parental
-icon: mdi:human-male-child
-cards:
-# Pause familiale (2026-12-05) : tous les appareils des enfants coupés pour une durée — voir pause-familiale.yaml
-# + pauses automatiques (2026-12-12) : interrupteurs, heures et durées en bas de la carte — voir pauses-automatiques.yaml
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
-    entity: input_boolean.pause_familiale
-    primary: Pause familiale
-    secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
-    icon: mdi:silverware-fork-knife
-    icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
-    tap_action:
-      action: none
-    hold_action:
-      action: more-info
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
+views:
+- title: Aperçu
+  path: apercu
+  icon: mdi:view-dashboard-outline
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Aujourd'hui
+      heading_style: title
+      icon: mdi:calendar-today
     - type: conditional
       conditions:
       - condition: state
-        entity: input_boolean.pause_familiale
-        state: 'off'
-      chip:
-        type: template
-        icon: mdi:pause-circle-outline
-        content: 15 min
-        tap_action:
-          action: perform-action
-          perform_action: script.pause_familiale
-          data:
-            duree: 15
+        entity: input_text.temps_ecran_ipad_cyril_demande
+        state_not: ''
+      - condition: state
+        entity: input_text.temps_ecran_ipad_cyril_demande
+        state_not: unknown
+      - condition: state
+        entity: input_text.temps_ecran_ipad_cyril_demande
+        state_not: unavailable
+      card:
+        type: custom:vertical-stack-in-card
+        cards:
+        - type: custom:mushroom-template-card
+          primary: 🙋 Demande de temps en attente
+          secondary: Cyril attend ta réponse · il lui reste {{ (states('sensor.ipad_cyril_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.ipad_cyril_temps_restant')|int(0)) % 60) }}
+          icon: mdi:hand-wave
+          icon_color: orange
+          multiline_secondary: true
+          tap_action:
+            action: none
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: M15
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: M30
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: M60
+          - type: template
+            icon: mdi:close-circle-outline
+            content: Refuser
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: NON
+            icon_color: red
+        - type: entities
+          show_header_toggle: false
+          entities:
+          - entity: input_number.temps_ecran_demande_autre
+            name: Autre durée (min)
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:check-circle-outline
+            content: Donner
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: AUTRE
+            icon_color: green
+        card_mod:
+          style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.12); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
     - type: conditional
       conditions:
       - condition: state
-        entity: input_boolean.pause_familiale
-        state: 'off'
-      chip:
-        type: template
-        icon: mdi:pause-circle-outline
-        content: 30 min
-        tap_action:
-          action: perform-action
-          perform_action: script.pause_familiale
-          data:
-            duree: 30
+        entity: input_text.temps_ecran_iphone_tristan_demande
+        state_not: ''
+      - condition: state
+        entity: input_text.temps_ecran_iphone_tristan_demande
+        state_not: unknown
+      - condition: state
+        entity: input_text.temps_ecran_iphone_tristan_demande
+        state_not: unavailable
+      card:
+        type: custom:vertical-stack-in-card
+        cards:
+        - type: custom:mushroom-template-card
+          primary: 🙋 Demande de temps en attente
+          secondary: Tristan attend ta réponse · il lui reste {{ (states('sensor.iphone_tristan_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.iphone_tristan_temps_restant')|int(0)) % 60) }}
+          icon: mdi:hand-wave
+          icon_color: orange
+          multiline_secondary: true
+          tap_action:
+            action: none
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: M15
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: M30
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: M60
+          - type: template
+            icon: mdi:close-circle-outline
+            content: Refuser
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: NON
+            icon_color: red
+        - type: entities
+          show_header_toggle: false
+          entities:
+          - entity: input_number.temps_ecran_demande_autre
+            name: Autre durée (min)
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:check-circle-outline
+            content: Donner
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: AUTRE
+            icon_color: green
+        card_mod:
+          style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.12); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
     - type: conditional
       conditions:
       - condition: state
-        entity: input_boolean.pause_familiale
-        state: 'off'
-      chip:
-        type: template
-        icon: mdi:pause-circle-outline
-        content: 45 min
-        tap_action:
-          action: perform-action
-          perform_action: script.pause_familiale
-          data:
-            duree: 45
-    - type: conditional
-      conditions:
+        entity: input_text.temps_ecran_iphone_elias_demande
+        state_not: ''
       - condition: state
-        entity: input_boolean.pause_familiale
-        state: 'off'
-      chip:
-        type: template
-        icon: mdi:pause-circle-outline
-        content: 1 h
-        tap_action:
-          action: perform-action
-          perform_action: script.pause_familiale
-          data:
-            duree: 60
-    - type: conditional
-      conditions:
+        entity: input_text.temps_ecran_iphone_elias_demande
+        state_not: unknown
       - condition: state
-        entity: input_boolean.pause_familiale
-        state: 'off'
-      chip:
-        type: template
-        icon: mdi:timer-cog-outline
-        content: '{{ states(''input_number.pause_familiale_duree'') | int(30) }} min'
+        entity: input_text.temps_ecran_iphone_elias_demande
+        state_not: unavailable
+      card:
+        type: custom:vertical-stack-in-card
+        cards:
+        - type: custom:mushroom-template-card
+          primary: 🙋 Demande de temps en attente
+          secondary: Elias attend ta réponse · il lui reste {{ (states('sensor.iphone_elias_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.iphone_elias_temps_restant')|int(0)) % 60) }}
+          icon: mdi:hand-wave
+          icon_color: orange
+          multiline_secondary: true
+          tap_action:
+            action: none
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: M15
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: M30
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: M60
+          - type: template
+            icon: mdi:close-circle-outline
+            content: Refuser
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: NON
+            icon_color: red
+        - type: entities
+          show_header_toggle: false
+          entities:
+          - entity: input_number.temps_ecran_demande_autre
+            name: Autre durée (min)
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:check-circle-outline
+            content: Donner
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: AUTRE
+            icon_color: green
+        card_mod:
+          style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.12); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        primary: '{{ ''Mode sessions actif'' if is_state(''input_boolean.temps_ecran_actif'',''on'') else ''Mode sessions désactivé'' }}'
+        secondary: Quota du jour {{ (states('sensor.temps_d_ecran_quota_du_jour')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.temps_d_ecran_quota_du_jour')|int(0)) % 60) }}{% if is_state('binary_sensor.jour_d_ecole','on') %} · jour d'école{% endif %}
+        icon: '{{ ''mdi:timer-check-outline'' if is_state(''input_boolean.temps_ecran_actif'',''on'') else ''mdi:timer-off-outline'' }}'
+        icon_color: '{{ ''purple'' if is_state(''input_boolean.temps_ecran_actif'',''on'') else ''grey'' }}'
         tap_action:
-          action: perform-action
-          perform_action: script.pause_familiale
+          action: navigate
+          navigation_path: /controle-parental/reglages
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          icon: mdi:wifi-off
+          icon_color: red
+          content: Tout couper
+          tap_action:
+            action: perform-action
+            perform_action: script.internet_appareil
+            confirmation:
+              text: Couper Internet sur tous les appareils ?
+            data:
+              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
+              bloquer: true
+        - type: template
+          icon: mdi:wifi
+          icon_color: green
+          content: Tout rétablir
+          tap_action:
+            action: perform-action
+            perform_action: script.internet_appareil
+            confirmation:
+              text: Rétablir Internet sur tous les appareils ?
+            data:
+              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
+              bloquer: false
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Enfants
+      heading_style: title
+      icon: mdi:human-male-child
+    - type: custom:mushroom-template-card
+      entity: switch.internet_ipad_cyril
+      primary: Cyril
+      secondary: '{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.ipad_cyril_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.ipad_cyril_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''Internet coupé'' }}'
+      icon: mdi:tablet
+      icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else (''red'' if is_state(''switch.internet_ipad_cyril'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''green'')) }}'
+      tap_action:
+        action: navigate
+        navigation_path: /controle-parental/cyril
+      hold_action:
+        action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+      badge_icon: '{% if states(''input_text.temps_ecran_ipad_cyril_demande'') not in ['''', ''unknown'', ''unavailable''] %}mdi:hand-wave{% elif is_state(''switch.verrouillage_ipad_cyril'',''on'') %}mdi:lock{% endif %}'
+      badge_color: '{{ ''orange'' if states(''input_text.temps_ecran_ipad_cyril_demande'') not in ['''', ''unknown'', ''unavailable''] else ''deep-purple'' }}'
+    - type: custom:mushroom-template-card
+      entity: switch.internet_iphone_tristan
+      primary: Tristan
+      secondary: '{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.iphone_tristan_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.iphone_tristan_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''Internet coupé'' }}'
+      icon: mdi:cellphone
+      icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else (''red'' if is_state(''switch.internet_iphone_tristan'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''green'')) }}'
+      tap_action:
+        action: navigate
+        navigation_path: /controle-parental/tristan
+      hold_action:
+        action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(33, 150, 243); background: rgba(33, 150, 243, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+      badge_icon: '{% if states(''input_text.temps_ecran_iphone_tristan_demande'') not in ['''', ''unknown'', ''unavailable''] %}mdi:hand-wave{% elif is_state(''switch.verrouillage_iphone_tristan'',''on'') %}mdi:lock{% endif %}'
+      badge_color: '{{ ''orange'' if states(''input_text.temps_ecran_iphone_tristan_demande'') not in ['''', ''unknown'', ''unavailable''] else ''deep-purple'' }}'
+    - type: custom:mushroom-template-card
+      entity: switch.internet_iphone_elias
+      primary: Elias
+      secondary: '{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.iphone_elias_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.iphone_elias_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_iphone_elias'',''on'') else ''Internet coupé'' }}'
+      icon: mdi:cellphone
+      icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else (''red'' if is_state(''switch.internet_iphone_elias'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''green'')) }}'
+      tap_action:
+        action: navigate
+        navigation_path: /controle-parental/elias
+      hold_action:
+        action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(0, 150, 136); background: rgba(0, 150, 136, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+      badge_icon: '{% if states(''input_text.temps_ecran_iphone_elias_demande'') not in ['''', ''unknown'', ''unavailable''] %}mdi:hand-wave{% elif is_state(''switch.verrouillage_iphone_elias'',''on'') %}mdi:lock{% endif %}'
+      badge_color: '{{ ''orange'' if states(''input_text.temps_ecran_iphone_elias_demande'') not in ['''', ''unknown'', ''unavailable''] else ''deep-purple'' }}'
+    - type: heading
+      heading: Autres appareils
+      heading_style: subtitle
+      icon: mdi:devices
+    - type: custom:mushroom-template-card
+      entity: switch.internet_apple_tv
+      primary: Apple TV
+      secondary: '{% if is_state(''timer.temps_ecran_apple_tv'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_apple_tv'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_apple_tv'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
+      icon: mdi:television
+      icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_apple_tv'',''active'') else (''green'' if is_state(''switch.internet_apple_tv'',''on'') else ''red'') }}'
+      tap_action:
+        action: navigate
+        navigation_path: /controle-parental/autres
+      hold_action:
+        action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: custom:mushroom-template-card
+      entity: switch.internet_switch
+      primary: Switch
+      secondary: '{% if is_state(''timer.temps_ecran_switch'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_switch'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_switch'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
+      icon: mdi:nintendo-switch
+      icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_switch'',''active'') else (''green'' if is_state(''switch.internet_switch'',''on'') else ''red'') }}'
+      tap_action:
+        action: navigate
+        navigation_path: /controle-parental/autres
+      hold_action:
+        action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Pause familiale
+      heading_style: title
+      icon: mdi:silverware-fork-knife
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: input_boolean.pause_familiale
+        primary: Pause familiale
+        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
+        icon: mdi:silverware-fork-knife
+        icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
+        tap_action:
+          action: navigate
+          navigation_path: /controle-parental/pauses
         hold_action:
           action: more-info
-          entity: input_number.pause_familiale_duree
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 15
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 30
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 45 min
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 45
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 60
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:timer-cog-outline
+            content: '{{ states(''input_number.pause_familiale_duree'') | int(30) }} min'
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+            hold_action:
+              action: more-info
+              entity: input_number.pause_familiale_duree
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'on'
+          chip:
+            type: template
+            icon: mdi:timer-plus-outline
+            content: '+15'
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                prolonger: 15
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'on'
+          chip:
+            type: template
+            icon: mdi:play-circle-outline
+            icon_color: green
+            content: Terminer
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale_fin
+              data:
+                raison: annulee
+              confirmation:
+                text: Terminer la pause familiale maintenant ?
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+- title: Cyril
+  path: cyril
+  icon: mdi:tablet
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Temps d'écran de Cyril
+      heading_style: title
+      icon: mdi:timer-outline
+      badges:
+      - type: entity
+        entity: sensor.ipad_cyril_temps_restant
+        show_icon: true
+        icon: mdi:timer-sand
+        color: purple
+        show_state: true
     - type: conditional
       conditions:
       - condition: state
-        entity: input_boolean.pause_familiale
-        state: 'on'
-      chip:
-        type: template
-        icon: mdi:timer-plus-outline
-        content: '+15'
-        tap_action:
-          action: perform-action
-          perform_action: script.pause_familiale
-          data:
-            prolonger: 15
-    - type: conditional
-      conditions:
+        entity: input_text.temps_ecran_ipad_cyril_demande
+        state_not: ''
       - condition: state
-        entity: input_boolean.pause_familiale
-        state: 'on'
-      chip:
-        type: template
-        icon: mdi:play-circle-outline
-        icon_color: green
-        content: Terminer
+        entity: input_text.temps_ecran_ipad_cyril_demande
+        state_not: unknown
+      - condition: state
+        entity: input_text.temps_ecran_ipad_cyril_demande
+        state_not: unavailable
+      card:
+        type: custom:vertical-stack-in-card
+        cards:
+        - type: custom:mushroom-template-card
+          primary: 🙋 Demande de temps en attente
+          secondary: Cyril attend ta réponse · il lui reste {{ (states('sensor.ipad_cyril_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.ipad_cyril_temps_restant')|int(0)) % 60) }}
+          icon: mdi:hand-wave
+          icon_color: orange
+          multiline_secondary: true
+          tap_action:
+            action: none
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: M15
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: M30
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: M60
+          - type: template
+            icon: mdi:close-circle-outline
+            content: Refuser
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: NON
+            icon_color: red
+        - type: entities
+          show_header_toggle: false
+          entities:
+          - entity: input_number.temps_ecran_demande_autre
+            name: Autre durée (min)
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:check-circle-outline
+            content: Donner
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: ipad_cyril
+                choix: AUTRE
+            icon_color: green
+        card_mod:
+          style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.12); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: switch.internet_ipad_cyril
+        primary: iPad Cyril
+        secondary: '{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.ipad_cyril_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.ipad_cyril_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''Internet coupé'' }}'
+        icon: mdi:tablet
+        icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else (''red'' if is_state(''switch.internet_ipad_cyril'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''green'')) }}'
+        tap_action:
+          action: none
+        hold_action:
+          action: more-info
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          entity: input_boolean.temps_ecran_ipad_cyril_session
+          icon: '{{ ''mdi:stop-circle-outline'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''mdi:play-circle-outline'' }}'
+          icon_color: '{{ ''red'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''green'' }}'
+          content: '{{ ''Fin de session'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''Session'' }}'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_basculer
+            data:
+              appareil: ipad_cyril
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+15'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: ipad_cyril
+              minutes: 15
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+30'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: ipad_cyril
+              minutes: 30
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+60'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: ipad_cyril
+              minutes: 60
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Joué ailleurs
+      heading_style: subtitle
+      icon: mdi:controller
+    - type: markdown
+      content: Retire du temps restant (jamais sous 0), par exemple après une partie sur la Switch.
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −15
         tap_action:
           action: perform-action
-          perform_action: script.pause_familiale_fin
+          perform_action: script.temps_ecran_retirer
           data:
-            raison: annulee
+            appareil: ipad_cyril
+            minutes: 15
+            raison: joué ailleurs
           confirmation:
-            text: Terminer la pause familiale maintenant ?
-  - type: entities
-    show_header_toggle: false
-    state_color: true
-    entities:
-    - type: section
-      label: Appareils concernés (modifiable hors pause ; iPad / iPhones = mode Perdu, sans MDM = Internet coupé)
-    - entity: input_boolean.pause_familiale_inclure_ipad_cyril
-      name: iPad de Cyril
-    - entity: input_boolean.pause_familiale_inclure_iphone_tristan
-      name: iPhone de Tristan
-    - entity: input_boolean.pause_familiale_inclure_iphone_elias
-      name: iPhone d'Elias
-    - entity: input_boolean.pause_familiale_inclure_switch
-      name: Switch
-    - entity: input_boolean.pause_familiale_inclure_apple_tv
-      name: Apple TV
-    # Pauses automatiques (2026-12-12) — voir pauses-automatiques.yaml
-    - type: section
-      label: Pauses automatiques (interrupteur coupé = suspendue ; mêmes appareils cochés)
-    - entity: binary_sensor.jour_d_ecole
-      name: Aujourd'hui, jour d'école (congés FWB)
-    - entity: input_boolean.pause_auto_ecole_matin
-      name: École, matin (lun–ven)
-    - entity: input_datetime.pause_auto_ecole_matin_heure
-      name: '  heure'
-    - entity: input_number.pause_auto_ecole_matin_duree
-      name: '  durée'
-    - entity: input_boolean.pause_auto_ecole_soir
-      name: École, soir jusqu'au lendemain (lun–ven)
-    - entity: input_datetime.pause_auto_ecole_soir_heure
-      name: '  début'
-    - entity: input_datetime.pause_auto_ecole_soir_fin
-      name: '  fin (lendemain)'
-    - entity: input_boolean.pause_auto_athletisme
-      name: Athlétisme (samedi)
-    - entity: input_datetime.pause_auto_athletisme_heure
-      name: '  heure'
-    - entity: input_number.pause_auto_athletisme_duree
-      name: '  durée'
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
-    entity: switch.internet_ipad_cyril
-    primary: iPad Cyril
-    secondary: '{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.ipad_cyril_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.ipad_cyril_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''Internet coupé'' }}'
-    icon: mdi:tablet
-    icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else (''red'' if is_state(''switch.internet_ipad_cyril'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''green'')) }}'
-    tap_action:
-      action: none
-    hold_action:
-      action: more-info
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      entity: input_boolean.temps_ecran_ipad_cyril_session
-      icon: '{{ ''mdi:stop-circle-outline'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''mdi:play-circle-outline'' }}'
-      icon_color: '{{ ''red'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''green'' }}'
-      content: '{{ ''Fin de session'' if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') else ''Session'' }}'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_basculer
-        data:
-          appareil: ipad_cyril
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+15'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: ipad_cyril
-          minutes: 15
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+30'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: ipad_cyril
-          minutes: 30
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+60'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: ipad_cyril
-          minutes: 60
-  # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
-  - type: custom:mushroom-template-card
-    primary: 'Joué ailleurs (Switch…) : retirer du temps'
-    icon: mdi:controller
-    icon_color: grey
-    tap_action:
-      action: none
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; --card-primary-font-size: 12px; --card-primary-color: var(--secondary-text-color); padding: 0 0 0 8px; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−15'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: ipad_cyril
-          minutes: 15
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 15 min au temps de Cyril (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−30'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: ipad_cyril
-          minutes: 30
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 30 min au temps de Cyril (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−60'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: ipad_cyril
-          minutes: 60
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 60 min au temps de Cyril (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−{{ states(''input_number.temps_ecran_retirer_autre'') | int(0) }}'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: ipad_cyril
-          autre: true
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer l'« autre durée » (Réglages généraux) au temps de Cyril ?
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      entity: switch.verrouillage_ipad_cyril
-      icon: '{{ ''mdi:lock-open-variant'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else ''mdi:cellphone-lock'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else ''deep-purple'' }}'
-      content: '{{ ''Débloquer'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else ''Verrouiller'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: Verrouiller / débloquer l'iPad de Cyril (mode Perdu, écran bloqué) ?
-      hold_action:
-        action: more-info
-    - type: template
-      entity: switch.internet_ipad_cyril
-      icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''mdi:wifi-off'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''red'' }}'
-      content: '{{ ''Couper Internet'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''Rétablir Internet'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: 'Couper / rétablir Internet : iPad Cyril ?'
-      hold_action:
-        action: more-info
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: conditional
-  conditions:
-  - condition: state
-    entity: input_text.temps_ecran_ipad_cyril_demande
-    state_not: ''
-  - condition: state
-    entity: input_text.temps_ecran_ipad_cyril_demande
-    state_not: unknown
-  - condition: state
-    entity: input_text.temps_ecran_ipad_cyril_demande
-    state_not: unavailable
-  card:
-    type: custom:vertical-stack-in-card
-    cards:
-    - type: custom:mushroom-template-card
-      primary: 🙋 Demande de temps en attente
-      secondary: Cyril attend ta réponse · il lui reste {{ (states('sensor.ipad_cyril_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.ipad_cyril_temps_restant')|int(0)) % 60) }}
-      icon: mdi:hand-wave
-      icon_color: orange
-      multiline_secondary: true
-      tap_action:
-        action: none
+            text: Retirer 15 min au temps de Cyril (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −30
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: ipad_cyril
+            minutes: 30
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 30 min au temps de Cyril (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −60
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: ipad_cyril
+            minutes: 60
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 60 min au temps de Cyril (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −{{ states('input_number.temps_ecran_retirer_autre') | int(0) }}
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: ipad_cyril
+            autre: true
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer l'« autre durée » (Réglages généraux) au temps de Cyril ?
       card_mod:
-        style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.06); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Appareil
+      heading_style: subtitle
+      icon: mdi:cellphone-cog
     - type: custom:mushroom-chips-card
       alignment: center
       chips:
       - type: template
-        icon: mdi:timer-plus-outline
-        content: +15 min
+        entity: switch.verrouillage_ipad_cyril
+        icon: '{{ ''mdi:lock-open-variant'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else ''mdi:cellphone-lock'' }}'
+        icon_color: '{{ ''green'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else ''deep-purple'' }}'
+        content: '{{ ''Débloquer'' if is_state(''switch.verrouillage_ipad_cyril'',''on'') else ''Verrouiller'' }}'
         tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: ipad_cyril
-            choix: M15
+          action: toggle
+          confirmation:
+            text: Verrouiller / débloquer l'iPad de Cyril (mode Perdu, écran bloqué) ?
+        hold_action:
+          action: more-info
       - type: template
-        icon: mdi:timer-plus-outline
-        content: +30 min
+        entity: switch.internet_ipad_cyril
+        icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''mdi:wifi-off'' }}'
+        icon_color: '{{ ''green'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''red'' }}'
+        content: '{{ ''Couper Internet'' if is_state(''switch.internet_ipad_cyril'',''on'') else ''Rétablir Internet'' }}'
         tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: ipad_cyril
-            choix: M30
+          action: toggle
+          confirmation:
+            text: 'Couper / rétablir Internet : iPad Cyril ?'
+        hold_action:
+          action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+- title: Tristan
+  path: tristan
+  icon: mdi:cellphone
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Temps d'écran de Tristan
+      heading_style: title
+      icon: mdi:timer-outline
+      badges:
+      - type: entity
+        entity: sensor.iphone_tristan_temps_restant
+        show_icon: true
+        icon: mdi:timer-sand
+        color: blue
+        show_state: true
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_text.temps_ecran_iphone_tristan_demande
+        state_not: ''
+      - condition: state
+        entity: input_text.temps_ecran_iphone_tristan_demande
+        state_not: unknown
+      - condition: state
+        entity: input_text.temps_ecran_iphone_tristan_demande
+        state_not: unavailable
+      card:
+        type: custom:vertical-stack-in-card
+        cards:
+        - type: custom:mushroom-template-card
+          primary: 🙋 Demande de temps en attente
+          secondary: Tristan attend ta réponse · il lui reste {{ (states('sensor.iphone_tristan_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.iphone_tristan_temps_restant')|int(0)) % 60) }}
+          icon: mdi:hand-wave
+          icon_color: orange
+          multiline_secondary: true
+          tap_action:
+            action: none
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: M15
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: M30
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: M60
+          - type: template
+            icon: mdi:close-circle-outline
+            content: Refuser
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: NON
+            icon_color: red
+        - type: entities
+          show_header_toggle: false
+          entities:
+          - entity: input_number.temps_ecran_demande_autre
+            name: Autre durée (min)
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:check-circle-outline
+            content: Donner
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_tristan
+                choix: AUTRE
+            icon_color: green
+        card_mod:
+          style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.12); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: switch.internet_iphone_tristan
+        primary: iPhone Tristan
+        secondary: '{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.iphone_tristan_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.iphone_tristan_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''Internet coupé'' }}'
+        icon: mdi:cellphone
+        icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else (''red'' if is_state(''switch.internet_iphone_tristan'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''green'')) }}'
+        tap_action:
+          action: none
+        hold_action:
+          action: more-info
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          entity: input_boolean.temps_ecran_iphone_tristan_session
+          icon: '{{ ''mdi:stop-circle-outline'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''mdi:play-circle-outline'' }}'
+          icon_color: '{{ ''red'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''green'' }}'
+          content: '{{ ''Fin de session'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''Session'' }}'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_basculer
+            data:
+              appareil: iphone_tristan
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+15'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_tristan
+              minutes: 15
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+30'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_tristan
+              minutes: 30
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+60'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_tristan
+              minutes: 60
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(33, 150, 243); background: rgba(33, 150, 243, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Joué ailleurs
+      heading_style: subtitle
+      icon: mdi:controller
+    - type: markdown
+      content: Retire du temps restant (jamais sous 0), par exemple après une partie sur la Switch.
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
       - type: template
-        icon: mdi:timer-plus-outline
-        content: +1 h
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −15
         tap_action:
           action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
+          perform_action: script.temps_ecran_retirer
           data:
-            appareil: ipad_cyril
-            choix: M60
+            appareil: iphone_tristan
+            minutes: 15
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 15 min au temps de Tristan (joué ailleurs) ?
       - type: template
-        icon: mdi:close-circle-outline
-        content: Refuser
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −30
         tap_action:
           action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
+          perform_action: script.temps_ecran_retirer
           data:
-            appareil: ipad_cyril
-            choix: NON
-        icon_color: red
+            appareil: iphone_tristan
+            minutes: 30
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 30 min au temps de Tristan (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −60
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: iphone_tristan
+            minutes: 60
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 60 min au temps de Tristan (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −{{ states('input_number.temps_ecran_retirer_autre') | int(0) }}
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: iphone_tristan
+            autre: true
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer l'« autre durée » (Réglages généraux) au temps de Tristan ?
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.06); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Appareil
+      heading_style: subtitle
+      icon: mdi:cellphone-cog
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        entity: switch.verrouillage_iphone_tristan
+        icon: '{{ ''mdi:lock-open-variant'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else ''mdi:cellphone-lock'' }}'
+        icon_color: '{{ ''green'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else ''deep-purple'' }}'
+        content: '{{ ''Débloquer'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else ''Verrouiller'' }}'
+        tap_action:
+          action: toggle
+          confirmation:
+            text: Verrouiller / débloquer l'iPhone de Tristan (mode Perdu, écran bloqué) ?
+        hold_action:
+          action: more-info
+      - type: template
+        entity: switch.internet_iphone_tristan
+        icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''mdi:wifi-off'' }}'
+        icon_color: '{{ ''green'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''red'' }}'
+        content: '{{ ''Couper Internet'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''Rétablir Internet'' }}'
+        tap_action:
+          action: toggle
+          confirmation:
+            text: 'Couper / rétablir Internet : iPhone Tristan ?'
+        hold_action:
+          action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(33, 150, 243); background: rgba(33, 150, 243, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+- title: Elias
+  path: elias
+  icon: mdi:cellphone
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Temps d'écran de Elias
+      heading_style: title
+      icon: mdi:timer-outline
+      badges:
+      - type: entity
+        entity: sensor.iphone_elias_temps_restant
+        show_icon: true
+        icon: mdi:timer-sand
+        color: teal
+        show_state: true
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: input_text.temps_ecran_iphone_elias_demande
+        state_not: ''
+      - condition: state
+        entity: input_text.temps_ecran_iphone_elias_demande
+        state_not: unknown
+      - condition: state
+        entity: input_text.temps_ecran_iphone_elias_demande
+        state_not: unavailable
+      card:
+        type: custom:vertical-stack-in-card
+        cards:
+        - type: custom:mushroom-template-card
+          primary: 🙋 Demande de temps en attente
+          secondary: Elias attend ta réponse · il lui reste {{ (states('sensor.iphone_elias_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.iphone_elias_temps_restant')|int(0)) % 60) }}
+          icon: mdi:hand-wave
+          icon_color: orange
+          multiline_secondary: true
+          tap_action:
+            action: none
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: M15
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: M30
+          - type: template
+            icon: mdi:timer-plus-outline
+            content: +1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: M60
+          - type: template
+            icon: mdi:close-circle-outline
+            content: Refuser
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: NON
+            icon_color: red
+        - type: entities
+          show_header_toggle: false
+          entities:
+          - entity: input_number.temps_ecran_demande_autre
+            name: Autre durée (min)
+          card_mod:
+            style: 'ha-card { box-shadow: none; background: none; border: none; }'
+        - type: custom:mushroom-chips-card
+          alignment: center
+          chips:
+          - type: template
+            icon: mdi:check-circle-outline
+            content: Donner
+            tap_action:
+              action: perform-action
+              perform_action: script.temps_ecran_repondre_demande
+              data:
+                appareil: iphone_elias
+                choix: AUTRE
+            icon_color: green
+        card_mod:
+          style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.12); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: switch.internet_iphone_elias
+        primary: iPhone Elias
+        secondary: '{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.iphone_elias_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.iphone_elias_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_iphone_elias'',''on'') else ''Internet coupé'' }}'
+        icon: mdi:cellphone
+        icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else (''red'' if is_state(''switch.internet_iphone_elias'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''green'')) }}'
+        tap_action:
+          action: none
+        hold_action:
+          action: more-info
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          entity: input_boolean.temps_ecran_iphone_elias_session
+          icon: '{{ ''mdi:stop-circle-outline'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''mdi:play-circle-outline'' }}'
+          icon_color: '{{ ''red'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''green'' }}'
+          content: '{{ ''Fin de session'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''Session'' }}'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_basculer
+            data:
+              appareil: iphone_elias
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+15'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_elias
+              minutes: 15
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+30'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_elias
+              minutes: 30
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+60'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_elias
+              minutes: 60
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(0, 150, 136); background: rgba(0, 150, 136, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Joué ailleurs
+      heading_style: subtitle
+      icon: mdi:controller
+    - type: markdown
+      content: Retire du temps restant (jamais sous 0), par exemple après une partie sur la Switch.
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −15
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: iphone_elias
+            minutes: 15
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 15 min au temps de Elias (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −30
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: iphone_elias
+            minutes: 30
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 30 min au temps de Elias (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −60
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: iphone_elias
+            minutes: 60
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer 60 min au temps de Elias (joué ailleurs) ?
+      - type: template
+        icon: mdi:timer-minus-outline
+        icon_color: orange
+        content: −{{ states('input_number.temps_ecran_retirer_autre') | int(0) }}
+        tap_action:
+          action: perform-action
+          perform_action: script.temps_ecran_retirer
+          data:
+            appareil: iphone_elias
+            autre: true
+            raison: joué ailleurs
+          confirmation:
+            text: Retirer l'« autre durée » (Réglages généraux) au temps de Elias ?
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.06); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Appareil
+      heading_style: subtitle
+      icon: mdi:cellphone-cog
+    - type: custom:mushroom-chips-card
+      alignment: center
+      chips:
+      - type: template
+        entity: switch.verrouillage_iphone_elias
+        icon: '{{ ''mdi:lock-open-variant'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''mdi:cellphone-lock'' }}'
+        icon_color: '{{ ''green'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''deep-purple'' }}'
+        content: '{{ ''Débloquer'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''Verrouiller'' }}'
+        tap_action:
+          action: toggle
+          confirmation:
+            text: Verrouiller / débloquer l'iPhone d'Elias (mode Perdu, écran bloqué) ?
+        hold_action:
+          action: more-info
+      - type: template
+        entity: switch.internet_iphone_elias
+        icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_iphone_elias'',''on'') else ''mdi:wifi-off'' }}'
+        icon_color: '{{ ''green'' if is_state(''switch.internet_iphone_elias'',''on'') else ''red'' }}'
+        content: '{{ ''Couper Internet'' if is_state(''switch.internet_iphone_elias'',''on'') else ''Rétablir Internet'' }}'
+        tap_action:
+          action: toggle
+          confirmation:
+            text: 'Couper / rétablir Internet : iPhone Elias ?'
+        hold_action:
+          action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(0, 150, 136); background: rgba(0, 150, 136, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+- title: TV et Switch
+  path: autres
+  icon: mdi:television
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Apple TV
+      heading_style: title
+      icon: mdi:television
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: switch.internet_apple_tv
+        primary: Apple TV
+        secondary: '{% if is_state(''timer.temps_ecran_apple_tv'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_apple_tv'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_apple_tv'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
+        icon: mdi:television
+        icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_apple_tv'',''active'') else (''green'' if is_state(''switch.internet_apple_tv'',''on'') else ''red'') }}'
+        tap_action:
+          action: none
+        hold_action:
+          action: more-info
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 30 min
+          tap_action:
+            action: perform-action
+            perform_action: script.appletv_minuteur
+            data:
+              minutes: 30
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 1 h
+          tap_action:
+            action: perform-action
+            perform_action: script.appletv_minuteur
+            data:
+              minutes: 60
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 2 h
+          tap_action:
+            action: perform-action
+            perform_action: script.appletv_minuteur
+            data:
+              minutes: 120
+        - type: template
+          entity: switch.internet_apple_tv
+          icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_apple_tv'',''on'') else ''mdi:wifi-off'' }}'
+          icon_color: '{{ ''green'' if is_state(''switch.internet_apple_tv'',''on'') else ''red'' }}'
+          content: '{{ ''Couper Internet'' if is_state(''switch.internet_apple_tv'',''on'') else ''Rétablir Internet'' }}'
+          tap_action:
+            action: toggle
+            confirmation:
+              text: 'Couper / rétablir Internet : Apple TV ?'
+          hold_action:
+            action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Switch
+      heading_style: title
+      icon: mdi:nintendo-switch
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: switch.internet_switch
+        primary: Switch
+        secondary: '{% if is_state(''timer.temps_ecran_switch'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_switch'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_switch'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
+        icon: mdi:nintendo-switch
+        icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_switch'',''active'') else (''green'' if is_state(''switch.internet_switch'',''on'') else ''red'') }}'
+        tap_action:
+          action: none
+        hold_action:
+          action: more-info
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 30 min
+          tap_action:
+            action: perform-action
+            perform_action: script.minuteur_appareil
+            data:
+              minutes: 30
+              appareil: switch
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 1 h
+          tap_action:
+            action: perform-action
+            perform_action: script.minuteur_appareil
+            data:
+              minutes: 60
+              appareil: switch
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 2 h
+          tap_action:
+            action: perform-action
+            perform_action: script.minuteur_appareil
+            data:
+              minutes: 120
+              appareil: switch
+        - type: template
+          entity: switch.internet_switch
+          icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_switch'',''on'') else ''mdi:wifi-off'' }}'
+          icon_color: '{{ ''green'' if is_state(''switch.internet_switch'',''on'') else ''red'' }}'
+          content: '{{ ''Couper Internet'' if is_state(''switch.internet_switch'',''on'') else ''Rétablir Internet'' }}'
+          tap_action:
+            action: toggle
+            confirmation:
+              text: 'Couper / rétablir Internet : Switch ?'
+          hold_action:
+            action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+- title: Pauses
+  path: pauses
+  icon: mdi:silverware-fork-knife
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Pause maintenant
+      heading_style: title
+      icon: mdi:pause-circle-outline
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: input_boolean.pause_familiale
+        primary: Pause familiale
+        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
+        icon: mdi:silverware-fork-knife
+        icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
+        tap_action:
+          action: none
+        hold_action:
+          action: more-info
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 15 min
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 15
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 30 min
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 30
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 45 min
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 45
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:pause-circle-outline
+            content: 1 h
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                duree: 60
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'off'
+          chip:
+            type: template
+            icon: mdi:timer-cog-outline
+            content: '{{ states(''input_number.pause_familiale_duree'') | int(30) }} min'
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+            hold_action:
+              action: more-info
+              entity: input_number.pause_familiale_duree
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'on'
+          chip:
+            type: template
+            icon: mdi:timer-plus-outline
+            content: '+15'
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale
+              data:
+                prolonger: 15
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: input_boolean.pause_familiale
+            state: 'on'
+          chip:
+            type: template
+            icon: mdi:play-circle-outline
+            icon_color: green
+            content: Terminer
+            tap_action:
+              action: perform-action
+              perform_action: script.pause_familiale_fin
+              data:
+                raison: annulee
+              confirmation:
+                text: Terminer la pause familiale maintenant ?
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Appareils concernés
+      heading_style: subtitle
+      icon: mdi:checkbox-multiple-marked-outline
+    - type: markdown
+      content: 'Modifiable hors pause. iPad et iPhones : mode Perdu. Appareils sans MDM : Internet coupé.'
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
     - type: entities
       show_header_toggle: false
+      state_color: true
       entities:
-      - entity: input_number.temps_ecran_demande_autre
-        name: Autre durée (min)
+      - entity: input_boolean.pause_familiale_inclure_ipad_cyril
+        name: iPad de Cyril
+      - entity: input_boolean.pause_familiale_inclure_iphone_tristan
+        name: iPhone de Tristan
+      - entity: input_boolean.pause_familiale_inclure_iphone_elias
+        name: iPhone d'Elias
+      - entity: input_boolean.pause_familiale_inclure_switch
+        name: Switch
+      - entity: input_boolean.pause_familiale_inclure_apple_tv
+        name: Apple TV
       card_mod:
-        style: 'ha-card { box-shadow: none; background: none; border: none; }'
-    - type: custom:mushroom-chips-card
-      alignment: center
-      chips:
-      - type: template
-        icon: mdi:check-circle-outline
-        content: Donner
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: ipad_cyril
-            choix: AUTRE
-        icon_color: green
-    card_mod:
-      style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.10); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
-    entity: switch.internet_iphone_elias
-    primary: iPhone Elias
-    secondary: '{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.iphone_elias_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.iphone_elias_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_iphone_elias'',''on'') else ''Internet coupé'' }}'
-    icon: mdi:cellphone
-    icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else (''red'' if is_state(''switch.internet_iphone_elias'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''green'')) }}'
-    tap_action:
-      action: none
-    hold_action:
-      action: more-info
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      entity: input_boolean.temps_ecran_iphone_elias_session
-      icon: '{{ ''mdi:stop-circle-outline'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''mdi:play-circle-outline'' }}'
-      icon_color: '{{ ''red'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''green'' }}'
-      content: '{{ ''Fin de session'' if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') else ''Session'' }}'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_basculer
-        data:
-          appareil: iphone_elias
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+15'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: iphone_elias
-          minutes: 15
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+30'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: iphone_elias
-          minutes: 30
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+60'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: iphone_elias
-          minutes: 60
-  # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
-  - type: custom:mushroom-template-card
-    primary: 'Joué ailleurs (Switch…) : retirer du temps'
-    icon: mdi:controller
-    icon_color: grey
-    tap_action:
-      action: none
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; --card-primary-font-size: 12px; --card-primary-color: var(--secondary-text-color); padding: 0 0 0 8px; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−15'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_elias
-          minutes: 15
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 15 min au temps de Elias (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−30'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_elias
-          minutes: 30
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 30 min au temps de Elias (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−60'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_elias
-          minutes: 60
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 60 min au temps de Elias (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−{{ states(''input_number.temps_ecran_retirer_autre'') | int(0) }}'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_elias
-          autre: true
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer l'« autre durée » (Réglages généraux) au temps de Elias ?
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      entity: switch.verrouillage_iphone_elias
-      icon: '{{ ''mdi:lock-open-variant'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''mdi:cellphone-lock'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''deep-purple'' }}'
-      content: '{{ ''Débloquer'' if is_state(''switch.verrouillage_iphone_elias'',''on'') else ''Verrouiller'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: Verrouiller / débloquer l'iPhone d'Elias (mode Perdu, écran bloqué) ?
-      hold_action:
-        action: more-info
-    - type: template
-      entity: switch.internet_iphone_elias
-      icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_iphone_elias'',''on'') else ''mdi:wifi-off'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.internet_iphone_elias'',''on'') else ''red'' }}'
-      content: '{{ ''Couper Internet'' if is_state(''switch.internet_iphone_elias'',''on'') else ''Rétablir Internet'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: 'Couper / rétablir Internet : iPhone Elias ?'
-      hold_action:
-        action: more-info
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: conditional
-  conditions:
-  - condition: state
-    entity: input_text.temps_ecran_iphone_elias_demande
-    state_not: ''
-  - condition: state
-    entity: input_text.temps_ecran_iphone_elias_demande
-    state_not: unknown
-  - condition: state
-    entity: input_text.temps_ecran_iphone_elias_demande
-    state_not: unavailable
-  card:
-    type: custom:vertical-stack-in-card
+        style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
     cards:
-    - type: custom:mushroom-template-card
-      primary: 🙋 Demande de temps en attente
-      secondary: Elias attend ta réponse · il lui reste {{ (states('sensor.iphone_elias_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.iphone_elias_temps_restant')|int(0)) % 60) }}
-      icon: mdi:hand-wave
-      icon_color: orange
-      multiline_secondary: true
-      tap_action:
-        action: none
+    - type: heading
+      heading: Pauses automatiques
+      heading_style: subtitle
+      icon: mdi:calendar-clock
+    - type: markdown
+      content: Interrupteur coupé = pause suspendue. Mêmes appareils que ci-contre.
       card_mod:
-        style: 'ha-card { box-shadow: none; background: none; border: none; }'
-    - type: custom:mushroom-chips-card
-      alignment: center
-      chips:
-      - type: template
-        icon: mdi:timer-plus-outline
-        content: +15 min
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_elias
-            choix: M15
-      - type: template
-        icon: mdi:timer-plus-outline
-        content: +30 min
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_elias
-            choix: M30
-      - type: template
-        icon: mdi:timer-plus-outline
-        content: +1 h
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_elias
-            choix: M60
-      - type: template
-        icon: mdi:close-circle-outline
-        content: Refuser
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_elias
-            choix: NON
-        icon_color: red
+        style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
     - type: entities
       show_header_toggle: false
+      state_color: true
       entities:
-      - entity: input_number.temps_ecran_demande_autre
-        name: Autre durée (min)
+      - entity: binary_sensor.jour_d_ecole
+        name: Aujourd'hui, jour d'école (congés FWB)
+      - entity: input_boolean.pause_auto_ecole_matin
+        name: École, matin (lun–ven)
+      - entity: input_datetime.pause_auto_ecole_matin_heure
+        name: '  heure'
+      - entity: input_number.pause_auto_ecole_matin_duree
+        name: '  durée'
+      - entity: input_boolean.pause_auto_ecole_soir
+        name: École, soir jusqu'au lendemain (lun–ven)
+      - entity: input_datetime.pause_auto_ecole_soir_heure
+        name: '  début'
+      - entity: input_datetime.pause_auto_ecole_soir_fin
+        name: '  fin (lendemain)'
+      - entity: input_boolean.pause_auto_athletisme
+        name: Athlétisme (samedi)
+      - entity: input_datetime.pause_auto_athletisme_heure
+        name: '  heure'
+      - entity: input_number.pause_auto_athletisme_duree
+        name: '  durée'
       card_mod:
-        style: 'ha-card { box-shadow: none; background: none; border: none; }'
-    - type: custom:mushroom-chips-card
-      alignment: center
-      chips:
-      - type: template
-        icon: mdi:check-circle-outline
-        content: Donner
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_elias
-            choix: AUTRE
-        icon_color: green
-    card_mod:
-      style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.10); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
-    entity: switch.internet_iphone_tristan
-    primary: iPhone Tristan
-    secondary: '{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 Verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_actif'',''on'') %}{{ ''▶ Session'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''⏸ Mode réduit'' }} · reste {{ (states(''sensor.iphone_tristan_temps_restant'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.iphone_tristan_temps_restant'')|int(0)) % 60) }} · {% endif %}{{ ''Internet OK'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''Internet coupé'' }}'
-    icon: mdi:cellphone
-    icon_color: '{{ ''deep-purple'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else (''red'' if is_state(''switch.internet_iphone_tristan'',''off'') else (''purple'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''green'')) }}'
-    tap_action:
-      action: none
-    hold_action:
-      action: more-info
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      entity: input_boolean.temps_ecran_iphone_tristan_session
-      icon: '{{ ''mdi:stop-circle-outline'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''mdi:play-circle-outline'' }}'
-      icon_color: '{{ ''red'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''green'' }}'
-      content: '{{ ''Fin de session'' if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') else ''Session'' }}'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_basculer
-        data:
-          appareil: iphone_tristan
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+15'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: iphone_tristan
-          minutes: 15
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+30'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: iphone_tristan
-          minutes: 30
-    - type: template
-      icon: mdi:timer-plus-outline
-      content: '+60'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_ajouter
-        data:
-          appareil: iphone_tristan
-          minutes: 60
-  # Joué ailleurs (Switch…) : retire du temps restant, jamais sous 0 — voir temps-ecran-retirer.yaml
-  - type: custom:mushroom-template-card
-    primary: 'Joué ailleurs (Switch…) : retirer du temps'
-    icon: mdi:controller
-    icon_color: grey
-    tap_action:
-      action: none
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; --card-primary-font-size: 12px; --card-primary-color: var(--secondary-text-color); padding: 0 0 0 8px; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−15'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_tristan
-          minutes: 15
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 15 min au temps de Tristan (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−30'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_tristan
-          minutes: 30
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 30 min au temps de Tristan (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−60'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_tristan
-          minutes: 60
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer 60 min au temps de Tristan (joué ailleurs) ?
-    - type: template
-      icon: mdi:timer-minus-outline
-      icon_color: orange
-      content: '−{{ states(''input_number.temps_ecran_retirer_autre'') | int(0) }}'
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_retirer
-        data:
-          appareil: iphone_tristan
-          autre: true
-          raison: joué ailleurs
-        confirmation:
-          text: Retirer l'« autre durée » (Réglages généraux) au temps de Tristan ?
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      entity: switch.verrouillage_iphone_tristan
-      icon: '{{ ''mdi:lock-open-variant'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else ''mdi:cellphone-lock'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else ''deep-purple'' }}'
-      content: '{{ ''Débloquer'' if is_state(''switch.verrouillage_iphone_tristan'',''on'') else ''Verrouiller'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: Verrouiller / débloquer l'iPhone de Tristan (mode Perdu, écran bloqué) ?
-      hold_action:
-        action: more-info
-    - type: template
-      entity: switch.internet_iphone_tristan
-      icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''mdi:wifi-off'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''red'' }}'
-      content: '{{ ''Couper Internet'' if is_state(''switch.internet_iphone_tristan'',''on'') else ''Rétablir Internet'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: 'Couper / rétablir Internet : iPhone Tristan ?'
-      hold_action:
-        action: more-info
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: conditional
-  conditions:
-  - condition: state
-    entity: input_text.temps_ecran_iphone_tristan_demande
-    state_not: ''
-  - condition: state
-    entity: input_text.temps_ecran_iphone_tristan_demande
-    state_not: unknown
-  - condition: state
-    entity: input_text.temps_ecran_iphone_tristan_demande
-    state_not: unavailable
-  card:
-    type: custom:vertical-stack-in-card
+        style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+- title: Semaine
+  path: semaine
+  icon: mdi:chart-bar
+  type: sections
+  max_columns: 2
+  sections:
+  - type: grid
     cards:
-    - type: custom:mushroom-template-card
-      primary: 🙋 Demande de temps en attente
-      secondary: Tristan attend ta réponse · il lui reste {{ (states('sensor.iphone_tristan_temps_restant')|int(0)) // 60 }} h {{ '%02d' % ((states('sensor.iphone_tristan_temps_restant')|int(0)) % 60) }}
-      icon: mdi:hand-wave
-      icon_color: orange
-      multiline_secondary: true
-      tap_action:
-        action: none
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: markdown
+        content: '### {{ state_attr(''sensor.temps_d_ecran_semaine'', ''rapport_titre'') or "📊 Résumé de la semaine" }}
+
+          {{ (state_attr(''sensor.temps_d_ecran_semaine'', ''rapport'') or ''Pas encore de rapport.'') | replace(''\n'', ''  \n'') }}
+
+
+          {% set d = state_attr(''sensor.temps_d_ecran_semaine'', ''rapport_date'') %}{% if d %}<sub>Calculé le {{ as_timestamp(d) | timestamp_custom(''%d/%m à %H:%M'') }}</sub>{% endif %}'
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        chips:
+        - type: template
+          icon: mdi:refresh
+          icon_color: purple
+          content: Mettre à jour
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_stats_envoyer
+            data:
+              tester: true
       card_mod:
-        style: 'ha-card { box-shadow: none; background: none; border: none; }'
-    - type: custom:mushroom-chips-card
-      alignment: center
-      chips:
-      - type: template
-        icon: mdi:timer-plus-outline
-        content: +15 min
+        style: 'ha-card { border-left: 4px solid rgb(63, 81, 181); background: rgba(63, 81, 181, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    column_span: 2
+- title: Réglages
+  path: reglages
+  icon: mdi:cog-outline
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Mode sessions
+      heading_style: title
+      icon: mdi:timer-cog-outline
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        primary: Mode sessions
+        secondary: '{{ ''Mode sessions actif'' if is_state(''input_boolean.temps_ecran_actif'',''on'') else ''Mode sessions désactivé'' }} · quota du jour {{ (states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) % 60) }}'
+        icon: mdi:cog-outline
+        icon_color: purple
         tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_tristan
-            choix: M15
-      - type: template
-        icon: mdi:timer-plus-outline
-        content: +30 min
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_tristan
-            choix: M30
-      - type: template
-        icon: mdi:timer-plus-outline
-        content: +1 h
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_tristan
-            choix: M60
-      - type: template
-        icon: mdi:close-circle-outline
-        content: Refuser
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_tristan
-            choix: NON
-        icon_color: red
+          action: none
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: entities
+        show_header_toggle: false
+        state_color: true
+        entities:
+        - entity: input_boolean.temps_ecran_actif
+          name: Mode sessions (mode réduit hors session)
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: heading
+      heading: Quotas par jour (minutes)
+      heading_style: subtitle
+      icon: mdi:calendar-week
     - type: entities
       show_header_toggle: false
+      state_color: true
       entities:
-      - entity: input_number.temps_ecran_demande_autre
-        name: Autre durée (min)
+      - entity: input_number.temps_ecran_quota_lundi
+        name: Lundi
+      - entity: input_number.temps_ecran_quota_mardi
+        name: Mardi
+      - entity: input_number.temps_ecran_quota_mercredi
+        name: Mercredi
+      - entity: input_number.temps_ecran_quota_jeudi
+        name: Jeudi
+      - entity: input_number.temps_ecran_quota_vendredi
+        name: Vendredi
+      - entity: input_number.temps_ecran_quota_weekend
+        name: Week-end (sam + dim)
       card_mod:
-        style: 'ha-card { box-shadow: none; background: none; border: none; }'
-    - type: custom:mushroom-chips-card
-      alignment: center
-      chips:
-      - type: template
-        icon: mdi:check-circle-outline
-        content: Donner
-        tap_action:
-          action: perform-action
-          perform_action: script.temps_ecran_repondre_demande
-          data:
-            appareil: iphone_tristan
-            choix: AUTRE
-        icon_color: green
-    card_mod:
-      style: 'ha-card { border-left: 4px solid rgb(255, 152, 0); background: rgba(255, 152, 0, 0.10); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
-    entity: switch.internet_apple_tv
-    primary: Apple TV
-    secondary: '{% if is_state(''timer.temps_ecran_apple_tv'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_apple_tv'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_apple_tv'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
-    icon: mdi:television
-    icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_apple_tv'',''active'') else (''green'' if is_state(''switch.internet_apple_tv'',''on'') else ''red'') }}'
-    tap_action:
-      action: none
-    hold_action:
-      action: more-info
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      icon: mdi:timer-play-outline
-      content: 30 min
-      tap_action:
-        action: perform-action
-        perform_action: script.appletv_minuteur
-        data:
-          minutes: 30
-    - type: template
-      icon: mdi:timer-play-outline
-      content: 1 h
-      tap_action:
-        action: perform-action
-        perform_action: script.appletv_minuteur
-        data:
-          minutes: 60
-    - type: template
-      icon: mdi:timer-play-outline
-      content: 2 h
-      tap_action:
-        action: perform-action
-        perform_action: script.appletv_minuteur
-        data:
-          minutes: 120
-    - type: template
-      entity: switch.internet_apple_tv
-      icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_apple_tv'',''on'') else ''mdi:wifi-off'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.internet_apple_tv'',''on'') else ''red'' }}'
-      content: '{{ ''Couper Internet'' if is_state(''switch.internet_apple_tv'',''on'') else ''Rétablir Internet'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: 'Couper / rétablir Internet : Apple TV ?'
-      hold_action:
-        action: more-info
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
-    entity: switch.internet_switch
-    primary: Switch
-    secondary: '{% if is_state(''timer.temps_ecran_switch'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_switch'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_switch'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
-    icon: mdi:nintendo-switch
-    icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_switch'',''active'') else (''green'' if is_state(''switch.internet_switch'',''on'') else ''red'') }}'
-    tap_action:
-      action: none
-    hold_action:
-      action: more-info
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      icon: mdi:timer-play-outline
-      content: 30 min
-      tap_action:
-        action: perform-action
-        perform_action: script.minuteur_appareil
-        data:
-          minutes: 30
-          appareil: switch
-    - type: template
-      icon: mdi:timer-play-outline
-      content: 1 h
-      tap_action:
-        action: perform-action
-        perform_action: script.minuteur_appareil
-        data:
-          minutes: 60
-          appareil: switch
-    - type: template
-      icon: mdi:timer-play-outline
-      content: 2 h
-      tap_action:
-        action: perform-action
-        perform_action: script.minuteur_appareil
-        data:
-          minutes: 120
-          appareil: switch
-    - type: template
-      entity: switch.internet_switch
-      icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_switch'',''on'') else ''mdi:wifi-off'' }}'
-      icon_color: '{{ ''green'' if is_state(''switch.internet_switch'',''on'') else ''red'' }}'
-      content: '{{ ''Couper Internet'' if is_state(''switch.internet_switch'',''on'') else ''Rétablir Internet'' }}'
-      tap_action:
-        action: toggle
-        confirmation:
-          text: 'Couper / rétablir Internet : Switch ?'
-      hold_action:
-        action: more-info
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: custom:mushroom-template-card
-    primary: Réglages généraux
-    secondary: '{{ ''Mode sessions actif'' if is_state(''input_boolean.temps_ecran_actif'',''on'') else ''Mode sessions désactivé'' }} · quota du jour {{ (states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) // 60 }} h {{ ''%02d'' % ((states(''sensor.temps_d_ecran_quota_du_jour'')|int(0)) % 60) }}'
-    icon: mdi:cog-outline
-    icon_color: purple
-    tap_action:
-      action: none
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    alignment: center
-    chips:
-    - type: template
-      icon: mdi:wifi-off
-      icon_color: red
-      content: Tout couper
-      tap_action:
-        action: perform-action
-        perform_action: script.internet_appareil
-        confirmation:
-          text: Couper Internet sur tous les appareils ?
-        data:
-          ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
-          bloquer: true
-    - type: template
-      icon: mdi:wifi
-      icon_color: green
-      content: Tout rétablir
-      tap_action:
-        action: perform-action
-        perform_action: script.internet_appareil
-        confirmation:
-          text: Rétablir Internet sur tous les appareils ?
-        data:
-          ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
-          bloquer: false
-  - type: entities
-    show_header_toggle: false
-    entities:
-    - entity: input_boolean.temps_ecran_actif
-      name: Mode sessions (mode réduit hors session)
-    - type: section
-      label: Arrêt sur inactivité, iPad de Cyril seulement (0 = désactivé)
-    - entity: input_number.temps_ecran_inactivite_min
-      name: Arrêt après inactivité (min)
-    - entity: input_number.temps_ecran_seuil_activite_ko
-      name: Seuil d'activité réseau (Ko/min)
-    - type: section
-      label: Quotas par jour (minutes)
-    - entity: input_number.temps_ecran_quota_lundi
-      name: Lundi
-    - entity: input_number.temps_ecran_quota_mardi
-      name: Mardi
-    - entity: input_number.temps_ecran_quota_mercredi
-      name: Mercredi
-    - entity: input_number.temps_ecran_quota_jeudi
-      name: Jeudi
-    - entity: input_number.temps_ecran_quota_vendredi
-      name: Vendredi
-    - entity: input_number.temps_ecran_quota_weekend
-      name: Week-end (sam + dim)
-    - type: section
-      label: Joué ailleurs (Switch…) — durée de la puce « − autre » des appareils
-    - entity: input_number.temps_ecran_retirer_autre
-      name: Autre durée à retirer (min)
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
+        style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Arrêt sur inactivité
+      heading_style: subtitle
+      icon: mdi:sleep
+    - type: markdown
+      content: iPad de Cyril seulement. 0 = désactivé.
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
+    - type: entities
+      show_header_toggle: false
+      state_color: true
+      entities:
+      - entity: input_number.temps_ecran_inactivite_min
+        name: Arrêt après inactivité (min)
+      - entity: input_number.temps_ecran_seuil_activite_ko
+        name: Seuil d'activité réseau (Ko/min)
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: heading
+      heading: Joué ailleurs
+      heading_style: subtitle
+      icon: mdi:controller
+    - type: markdown
+      content: Durée de la puce « − autre » sur la page de chaque enfant.
+      card_mod:
+        style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
+    - type: entities
+      show_header_toggle: false
+      state_color: true
+      entities:
+      - entity: input_number.temps_ecran_retirer_autre
+        name: Autre durée à retirer (min)
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
 
-# Résumé de la semaine (2026-12-11) : dernier rapport de script.temps_ecran_stats_envoyer — voir temps-ecran-stats.yaml.
-# L'appui sur la notification du dimanche ouvre cette vue. « Mettre à jour » recalcule la semaine en cours sans rien
-# envoyer aux téléphones (tester: true).
-- type: custom:vertical-stack-in-card
-  cards:
-  - type: markdown
-    content: >-
-      ### {{ state_attr('sensor.temps_d_ecran_semaine', 'rapport_titre') or "📊 Résumé de la semaine" }}
-
-      {{ (state_attr('sensor.temps_d_ecran_semaine', 'rapport') or 'Pas encore de rapport.') | replace('\n', '  \n') }}
-
-
-      {% set d = state_attr('sensor.temps_d_ecran_semaine', 'rapport_date') %}{% if d %}<sub>Calculé le {{ as_timestamp(d) | timestamp_custom('%d/%m à %H:%M') }}</sub>{% endif %}
-    card_mod:
-      style: 'ha-card { box-shadow: none; background: none; border: none; }'
-  - type: custom:mushroom-chips-card
-    chips:
-    - type: template
-      icon: mdi:refresh
-      icon_color: purple
-      content: Mettre à jour
-      tap_action:
-        action: perform-action
-        perform_action: script.temps_ecran_stats_envoyer
-        data:
-          tester: true
-  card_mod:
-    style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
-
-# --- Carte de l'Accueil (views[0], remplace l'ancienne carte « Temps d'écran ») ---
+# --- Carte de l'Accueil (dashboard par défaut, views[0]) : seule trace du contrôle parental sur l'Accueil ---
 # type: custom:mushroom-template-card
 # primary: Contrôle parental
 # secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}⏸ Pause familiale jusqu''à {{ as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) | timestamp_custom(''%H:%M'') }} · {% endif %}{% set c = (1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) %}{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 iPad verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') %}▶ Cyril en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 iPhone Tristan verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') %}▶ Tristan en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 iPhone Elias verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') %}▶ Elias en session · {% endif %}{{ ''Internet OK partout'' if c == 0 else (c ~ '' appareil(s) coupé(s)'') }}'
@@ -1084,6 +1775,6 @@ cards:
 # icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''red'' if ((1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0)) > 0 else ''purple'' }}'
 # tap_action:
 #   action: navigate
-#   navigation_path: /lovelace/controle-parental
+#   navigation_path: /controle-parental/apercu
 # card_mod:
 #   style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; margin-bottom: 4px; }'
