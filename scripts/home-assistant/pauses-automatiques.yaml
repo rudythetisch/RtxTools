@@ -16,7 +16,8 @@
 # cochée), même fonctionnement. En particulier, une session en cours est arrêtée (le décompte du quota s'arrête, le
 # temps restant est gardé), rien n'est décompté pendant la pause et la session ne redémarre pas toute seule.
 # Si une pause est déjà en cours à l'heure prévue, la pause automatique est sautée (elle ne raccourcit ni ne
-# remplace une pause lancée à la main).
+# remplace une pause lancée à la main). Exception, choix de Rudy (12/12) : la pause du soir prolonge une pause en cours
+# (souper qui déborde) jusqu'à sa fin du lendemain, avec le motif du soir ; jamais de raccourcissement.
 #
 # Jours d'école : binary_sensor.jour_d_ecole (template), lun–ven hors congés de la Fédération Wallonie-Bruxelles
 # (liste ci-dessous, année 2026-2027 + rentrée 2027). À compléter chaque été avec le calendrier de l'année suivante
@@ -147,7 +148,19 @@ template:
           entity_id: input_boolean.pause_familiale
           state: "on"
       then:
-        - stop: "Pause déjà en cours : pause automatique sautée"
+        # Pause du soir : prolonger la pause en cours jusqu'à la fin du lendemain (si elle finit plus tôt)
+        - if:
+            - condition: template
+              value_template: >-
+                {{ trigger.id == 'ecole_soir' and as_timestamp(states('input_datetime.pause_familiale_fin'), 0)
+                   < now().timestamp() + (duree | int(0)) * 60 - 60 }}
+          then:
+            - action: input_text.set_value
+              target: {entity_id: input_text.pause_familiale_motif}
+              data: {value: "{{ p.motif }}"}
+            - action: script.pause_familiale
+              data: {duree: "{{ duree | int(15) }}"}
+        - stop: "Pause déjà en cours : pause automatique sautée ou prolongée"
     - action: script.pause_familiale
       data:
         duree: "{{ duree | int(15) }}"
