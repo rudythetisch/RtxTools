@@ -1,0 +1,53 @@
+# Ajouter une durée libre au temps d'un enfant, sans demande de sa part — 2026-12-12
+# Avant : durée libre seulement en réponse à une demande (« Autre durée » de la notification / carte « Demande en
+# attente »), sinon +15 / +30 / +60 fixes. Maintenant : sur la page de chaque enfant du dashboard /controle-parental,
+# champ « Autre durée à ajouter (min) » + puce « +N min » (avec confirmation), à tout moment.
+#
+# Même logique que les puces +15/+30/+60 et que l'ajout après demande : le script ci-dessous appelle
+# script.temps_ecran_ajouter (appareil, minutes), rien d'autre (pas de notification en plus, pas de portail à part :
+# la page « Mon temps » suit sensor.<appareil>_temps_restant). Pour retirer une durée libre : puce « − autre »
+# de « Joué ailleurs » (temps-ecran-retirer.yaml).
+# Pas de demande en attente touchée : si l'enfant a une demande ouverte, elle reste à traiter (ou à refuser).
+#
+# Installation :
+# 1. input_number ci-dessous dans /config/configuration.yaml (avec les autres input_number de mdm.yaml),
+#    puis recharger Entrées numériques.
+# 2. Script ci-dessous via l'API (config/script/config/temps_ecran_ajouter_autre) ou Paramètres → Scripts → YAML.
+# 3. Dashboard : dashboard-controle-parental.yaml (carte de l'appareil sur les vues cyril / tristan / elias).
+#    Ne pas lancer push_dashboard.mjs.
+
+input_number:
+  temps_ecran_ajouter_autre: {name: "Ajouter du temps : autre durée", min: 1, max: 480, step: 1, initial: 45, unit_of_measurement: min, mode: box, icon: mdi:timer-plus-outline}
+
+# --- Script (config/script/config/temps_ecran_ajouter_autre) ---
+temps_ecran_ajouter_autre:
+  alias: "Temps d'écran : ajouter une durée libre"
+  icon: mdi:timer-plus-outline
+  mode: queued
+  description: "Ajoute input_number.temps_ecran_ajouter_autre minutes (ou minutes si donné) via script.temps_ecran_ajouter. Les données d'une puce du dashboard ne sont pas des templates, d'où ce script."
+  fields:
+    appareil:
+      name: Appareil
+      required: true
+      default: ipad_cyril
+      selector:
+        select:
+          options:
+            - {label: "iPad de Cyril", value: ipad_cyril}
+            - {label: "iPhone de Tristan", value: iphone_tristan}
+            - {label: "iPhone d'Elias", value: iphone_elias}
+    minutes:
+      name: Minutes (facultatif)
+      description: "Vide = valeur de « Ajouter du temps : autre durée »"
+      selector:
+        number: {min: 1, max: 480, step: 1, unit_of_measurement: min, mode: box}
+  sequence:
+    - variables:
+        # Borné à 1..480 min, comme l'« Autre durée » d'une demande
+        ajout: >-
+          {% set m = minutes if minutes is defined and minutes not in [none, ''] else states('input_number.temps_ecran_ajouter_autre') %}
+          {{ [[m | float(0) | int, 0] | max, 480] | min }}
+    - condition: template
+      value_template: "{{ appareil in ['ipad_cyril', 'iphone_tristan', 'iphone_elias'] and ajout | int > 0 }}"
+    - action: script.temps_ecran_ajouter
+      data: {appareil: "{{ appareil }}", minutes: "{{ ajout | int }}"}

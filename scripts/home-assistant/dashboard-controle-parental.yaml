@@ -3,7 +3,7 @@
 # Vues (type sections, lisibles sur téléphone) :
 #   apercu   : demandes de temps en attente, mode sessions + quota du jour, Tout couper / Tout rétablir,
 #              une tuile par enfant (badge 🙋 demande ou 🔒 verrouillé, appui = page de l'enfant), Apple TV, Switch, pause familiale
-#   cyril / tristan / elias : demande en attente, session et +15/+30/+60, « Joué ailleurs » (−15/−30/−60/−autre), verrouiller / Internet
+#   cyril / tristan / elias : demande en attente, session et +15/+30/+60/+autre (durée libre), « Joué ailleurs » (−15/−30/−60/−autre), verrouiller / Internet
 #   autres   : Apple TV et Switch (minuteurs réseau, pas de MDM)
 #   pauses   : pause familiale (durées, prolonger, terminer), appareils concernés, pauses automatiques
 #   semaine  : résumé hebdo (temps-ecran-stats.yaml) ; la notification du dimanche ouvre cette vue
@@ -711,6 +711,27 @@ views:
             data:
               appareil: ipad_cyril
               minutes: 60
+      - type: entities
+        show_header_toggle: false
+        entities:
+        - entity: input_number.temps_ecran_ajouter_autre
+          name: Autre durée à ajouter (min)
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          icon: mdi:timer-plus-outline
+          icon_color: green
+          content: +{{ states('input_number.temps_ecran_ajouter_autre') | int(0) }} min
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter_autre
+            data:
+              appareil: ipad_cyril
+            confirmation:
+              text: Ajouter l'« autre durée » au temps de Cyril ?
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
   - type: grid
@@ -975,6 +996,27 @@ views:
             data:
               appareil: iphone_tristan
               minutes: 60
+      - type: entities
+        show_header_toggle: false
+        entities:
+        - entity: input_number.temps_ecran_ajouter_autre
+          name: Autre durée à ajouter (min)
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          icon: mdi:timer-plus-outline
+          icon_color: green
+          content: +{{ states('input_number.temps_ecran_ajouter_autre') | int(0) }} min
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter_autre
+            data:
+              appareil: iphone_tristan
+            confirmation:
+              text: Ajouter l'« autre durée » au temps de Tristan ?
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(33, 150, 243); background: rgba(33, 150, 243, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
   - type: grid
@@ -1239,6 +1281,27 @@ views:
             data:
               appareil: iphone_elias
               minutes: 60
+      - type: entities
+        show_header_toggle: false
+        entities:
+        - entity: input_number.temps_ecran_ajouter_autre
+          name: Autre durée à ajouter (min)
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          icon: mdi:timer-plus-outline
+          icon_color: green
+          content: +{{ states('input_number.temps_ecran_ajouter_autre') | int(0) }} min
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter_autre
+            data:
+              appareil: iphone_elias
+            confirmation:
+              text: Ajouter l'« autre durée » au temps de Elias ?
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(0, 150, 136); background: rgba(0, 150, 136, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
   - type: grid
