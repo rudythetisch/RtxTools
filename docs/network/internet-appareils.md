@@ -11,7 +11,7 @@ Les appareils coupés gardent l'accès au LAN (AirPlay, HomeKit, médias locaux)
 | Apple TV 4K | salon | 192.168.10.93 | f0:b3:ec:25:6d:2e | `switch.internet_apple_tv` |
 | Nintendo Switch | | 192.168.10.92 | 5c:0c:e6:28:2c:18 | `switch.internet_switch` |
 | iPad 5th gen | Cyril | 192.168.10.96 | ae:33:8b:ad:c5:93 (privée, « Fixe ») | `switch.internet_ipad_cyril` |
-| iPhone Xs | Tristan | 192.168.10.97 | 0a:2c:db:47:c7:94 (privée, « Fixe ») | `switch.internet_iphone_tristan` |
+| iPhone Xs | Tristan | 192.168.10.97 | f0:99:b6:3e:48:00 (matérielle, adresse privée désactivée) | `switch.internet_iphone_tristan` |
 | iPhone 14 Pro | Elias | 192.168.10.99 | de:f0:14:39:bf:cd (privée, « Fixe ») | `switch.internet_iphone_elias` |
 
 **Ajouter un appareil** : réservation DHCP dans pfSense, puis un helper template switch dans HA (même modèle que les autres, avec l'IP), puis une carte dans la vue « Contrôle parental » du dashboard. Aucun YAML à modifier.
@@ -113,3 +113,4 @@ Dépannage : redémarrer le DNS du superviseur (`supervisor /dns/restart`), puis
 
 - 2026-10-09 : règle Apple TV seule, activée ou désactivée par HA. Elle réutilise la règle `block_kids_inet` d'un ancien plan de contrôle parental qui n'a jamais fonctionné : SSH vers pfSense bloqué depuis le LAN, rien déployé dans HA. Suppression de l'alias `KID_DEVICES` (il contenait par erreur le Mac Mini `.98`), de la règle désactivée `block_old_ipad`, des fichiers de l'ancien plan (récupérables dans l'historique git) et des comptes pfSense `homeassistant` et `hass_scripter` (groupe admins + clé SSH, jamais utilisés depuis janvier selon les logs d'auth).
 - 2026-10-10 : passage à l'alias `INTERNET_BLOQUE` et extension à la Switch, l'iPad et les deux iPhones. Réservation .97 corrigée (nouvelle MAC privée de l'iPhone Xs) et réservation .99 créée (iPhone 14 Pro). Testé sur l'iPhone de Tristan : 0 connexion pendant la coupure, reconnexion immédiate au rétablissement.
+- 2026-12-04 : réservation .97 passée sur la MAC matérielle de l'iPhone Xs (`f0:99:b6:3e:48:00`, adresse Wi-Fi privée désactivée sur le téléphone), à la place de `0a:2c:db:47:c7:94`. Ancien bail Kea supprimé (`lease4-del`). Les alias étant par IP, rien à changer côté `INTERNET_BLOQUE` ; .97 n'est pas dans `ENFANTS_MDM` (Xs pas encore inscrit au MDM).
