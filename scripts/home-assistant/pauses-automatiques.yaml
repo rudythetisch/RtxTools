@@ -31,7 +31,7 @@
 #    Après création : passer les trois interrupteurs à « on », régler les heures (08:00, 19:00, 09:20), la fin du soir
 #    (07:00) et les durées (15) une fois. Pas de `initial:` : il écraserait les réglages de Rudy à chaque redémarrage de HA.
 # 2. Automation pauses_automatiques (API config/automation/config/<id>).
-# 3. Lignes « Pauses automatiques » dans la carte « Pause familiale » : dashboard-controle-parental.yaml.
+# 3. Bloc « Pauses automatiques » de la vue /controle-parental/pauses : dashboard-controle-parental.yaml.
 
 # ---------------------------------------------------------------- configuration.yaml
 input_boolean:

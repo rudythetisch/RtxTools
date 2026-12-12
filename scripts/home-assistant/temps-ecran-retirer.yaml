@@ -1,5 +1,5 @@
 # Retirer du temps d'écran (temps joué ailleurs, ex. Switch) — 2026-12-07
-# Le parent retire N minutes au temps restant d'un enfant, depuis la vue /lovelace/controle-parental
+# Le parent retire N minutes au temps restant d'un enfant, depuis la page de chaque enfant du dashboard /controle-parental
 # (puces −15 / −30 / −60 / −« autre » de chaque appareil) ou en appelant script.temps_ecran_retirer.
 # Réservé aux parents : rien sur la page « Mon temps » (portail.py) ni dans la vue enfant.
 #

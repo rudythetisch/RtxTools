@@ -17,7 +17,7 @@
 #    (sous les clés existantes), puis recharger les entrées correspondantes.
 # 2. Scripts pause_familiale et pause_familiale_fin (Paramètres → Scripts → YAML, ou API config/script/config/<id>).
 # 3. Automations pause_familiale_minuteur et pause_familiale_garde (API config/automation/config/<id>).
-# 4. Carte « Pause familiale » en tête de la vue controle-parental : dashboard-controle-parental.yaml.
+# 4. Carte « Pause familiale » vues apercu (résumé) et pauses du dashboard /controle-parental : dashboard-controle-parental.yaml.
 #
 # Appareils concernés : liste de cases à cocher (input_boolean.pause_familiale_inclure_<appareil>), affichée sur la
 # carte « Pause familiale » du dashboard. Par défaut cochés : iPad de Cyril, iPhone de Tristan, iPhone d'Elias ;

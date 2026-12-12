@@ -19,7 +19,7 @@
 #    check_config puis recharger Entités de modèle. Le capteur se remplit à partir de là (jours passés : « ? »).
 # 2. Script via l'API (config/script/config/temps_ecran_stats_envoyer) ou Paramètres → Scripts → YAML.
 #    Le script range aussi le rapport dans les attributs rapport / rapport_titre / rapport_date du capteur
-#    (événement temps_ecran_rapport) : carte « Résumé de la semaine » de la vue /lovelace/controle-parental
+#    (événement temps_ecran_rapport) : carte « Résumé de la semaine » de la vue /controle-parental/semaine
 #    (dashboard-controle-parental.yaml), où ouvre l'appui sur la notification.
 # 3. Automation via l'API (config/automation/config/temps_ecran_stats_hebdo) ou Paramètres → Automatisations → YAML.
 #    Pour changer le jour ou l'heure : modifier l'automation dans HA (et ici).
@@ -232,7 +232,7 @@ temps_ecran_stats_envoyer:
             title: "{{ titre }}"
             message: "{{ message }}"
             # Appui sur la notification : carte « Résumé de la semaine » (url iOS, clickAction Android)
-            data: {url: /lovelace/controle-parental, clickAction: /lovelace/controle-parental}
+            data: {url: /controle-parental/semaine, clickAction: /controle-parental/semaine}
 
 # --- Automation (config/automation/config/temps_ecran_stats_hebdo) ---
 # alias: "Temps d'écran : résumé hebdomadaire"

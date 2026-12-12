@@ -19,7 +19,7 @@
 #    ne bloque pas les autres (continue_on_error), mais HA journalise une erreur à chaque demande.
 #
 # 3. Réponse sans la notification (appui simple, notification perdue) : script ci-dessous + carte du dashboard
-#    (vue controle-parental, carte iPad Cyril) visible quand input_text.temps_ecran_ipad_cyril_demande n'est pas vide,
+#    (vues apercu et cyril/tristan/elias du dashboard /controle-parental) visible quand input_text.temps_ecran_ipad_cyril_demande n'est pas vide,
 #    avec des boutons qui appellent script.temps_ecran_repondre_demande (choix M15/M30/M60/AUTRE/NON ;
 #    AUTRE prend input_number.temps_ecran_demande_autre). Le script rejoue l'action de la notification :
 #    l'automation en attente la reçoit comme si le bouton de la notification avait été touché.
@@ -65,7 +65,7 @@ actions:
       donnees_ios:
         tag: "{{ tag }}"
         # Un simple appui (qui fait disparaître les boutons) ouvre la vue Contrôle parental : carte « Demande en attente »
-        url: /lovelace/controle-parental
+        url: /controle-parental/apercu
         push:
           interruption-level: time-sensitive
         actions:
@@ -86,7 +86,7 @@ actions:
       # Android : 3 boutons au plus ; +15 / +1 h via « Autre durée » ou la carte du dashboard
       donnees_android:
         tag: "{{ tag }}"
-        clickAction: /lovelace/controle-parental
+        clickAction: /controle-parental/apercu
         channel: "Demandes de temps"
         importance: high
         priority: high
