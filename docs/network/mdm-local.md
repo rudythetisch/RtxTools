@@ -18,7 +18,7 @@ Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhone Xs de Tristan ajout
 | Résumé hebdomadaire du temps d'écran aux parents (dimanche 20:00) | ✅ (à déployer) | Par enfant : temps décompté par jour face au quota, total de la semaine, temps ajouté, joué ailleurs, sessions, demandes de temps (accordées / refusées / sans suite). `sensor.temps_d_ecran_semaine` relève les compteurs à 23:59, `script.temps_ecran_stats_envoyer` (à la demande, `tester: true` = notification HA seulement), automation `temps_ecran_stats_hebdo`. Voir [temps-ecran-stats.yaml](../../scripts/home-assistant/temps-ecran-stats.yaml) |
 | Mode réduit (seules quelques apps essentielles) | ✅ | Profil `be.tixhon.mdm.restrictions.reduit` (`whitelistedAppBundleIDs`) installé/retiré par HA |
 | Pause familiale : tous les appareils des enfants coupés pour 15 min à 4 h, puis remis comme avant | ✅ (à déployer) | HA : mode Perdu (MDM) + coupure Internet (sans MDM), sessions arrêtées sans perte de temps. Voir [Pause familiale](#pause-familiale-2026-12-05) |
-| Pauses automatiques : jours d'école 08:00 (15 min) et 19:00 → lendemain 07:00, samedi 09:20 (15 min), suspendables dans HA | ✅ (à déployer) | Automation `pauses_automatiques` → `script.pause_familiale` avec un motif ; `binary_sensor.jour_d_ecole` (congés FWB). Voir [Pauses automatiques](#pauses-automatiques-2026-12-12) |
+| Pauses automatiques : jours d'école 08:00 (15 min) et 19:00 → lendemain 07:00, samedi 09:20 (15 min), suspendables dans HA | ✅ | Automation `pauses_automatiques` → `script.pause_familiale` avec un motif ; `binary_sensor.jour_d_ecole` (congés FWB). Voir [Pauses automatiques](#pauses-automatiques-2026-12-12) |
 | Alerte si le profil MDM est retiré | ✅ | Webhook NanoMDM → HA : notification + coupure Internet |
 | Mesurer le temps d'écran réel | ❌ | Apple ne le donne à aucun MDM (seulement à Temps d'écran / Partage familial) |
 | Empêcher le retrait du profil MDM | ❌ | Réservé aux appareils inscrits via Apple Business/School Manager. Compensé par l'alerte |
@@ -140,7 +140,7 @@ Couper d'un coup tous les appareils des enfants pendant une durée choisie (repa
 
 ### Pauses automatiques (2026-12-12)
 
-Pause familiale lancée toute seule à heure fixe, demandée par Rudy. YAML : [scripts/home-assistant/pauses-automatiques.yaml](../../scripts/home-assistant/pauses-automatiques.yaml). **Pas encore appliqué dans HA.**
+Pause familiale lancée toute seule à heure fixe, demandée par Rudy. YAML : [scripts/home-assistant/pauses-automatiques.yaml](../../scripts/home-assistant/pauses-automatiques.yaml). **Appliqué dans HA le 2026-12-12** (sauvegardes : `/config/configuration.yaml.bak-pauses-auto-20261212`, Mac mini `hass/backups/pauses-auto-20261212/`). Test réel du 12/12 (pause manuelle 5 min avec motif) : verrouillage des 3 appareils et garde OK ; écourté à la demande de Rudy, fin automatique non revérifiée.
 
 | Pause | Jours | Début | Fin | Motif affiché |
 |---|---|---|---|---|
