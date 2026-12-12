@@ -162,7 +162,7 @@ Installation standard, avec :
 | Carte de gestion | la carte qui ira vers le **switch** (LAN) |
 | IP | `192.168.10.2/24` |
 | Passerelle | `192.168.10.1` |
-| DNS | `1.1.1.1` pour l'instant (AdGuard n'est pas encore restauré) |
+| DNS | `9.9.9.10` pour l'instant (AdGuard n'est pas encore restauré) ; pas `1.1.1.1`, coupé en Belgique le 2027-01-02 |
 
 Si la Deco est en mode routeur avec une autre plage, prendre une IP libre dans sa plage pour l'installation, puis repasser en `.2` à l'étape 5.
 
