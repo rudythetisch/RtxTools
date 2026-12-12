@@ -3,7 +3,7 @@
 # Vues (type sections, lisibles sur téléphone) :
 #   apercu   : demandes de temps en attente, mode sessions + quota du jour, Tout couper / Tout rétablir,
 #              une tuile par enfant (badge 🙋 demande ou 🔒 verrouillé, appui = page de l'enfant), Apple TV, Switch, pause familiale
-#   cyril / tristan / elias : demande en attente, session et +15/+30/+60/+autre (durée libre), « Joué ailleurs » (−15/−30/−60/−autre), verrouiller / Internet
+#   cyril / tristan / elias : demande en attente, session et +5/+15/+30/+60/+autre (durée libre), « Joué ailleurs » (−15/−30/−60/−autre), verrouiller / Internet
 #   autres   : Apple TV et Switch (minuteurs réseau, pas de MDM)
 #   pauses   : pause familiale (durées, prolonger, terminer), appareils concernés, pauses automatiques
 #   semaine  : résumé hebdo (temps-ecran-stats.yaml) ; la notification du dimanche ouvre cette vue
@@ -686,6 +686,15 @@ views:
               appareil: ipad_cyril
         - type: template
           icon: mdi:timer-plus-outline
+          content: '+5'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: ipad_cyril
+              minutes: 5
+        - type: template
+          icon: mdi:timer-plus-outline
           content: '+15'
           tap_action:
             action: perform-action
@@ -971,6 +980,15 @@ views:
               appareil: iphone_tristan
         - type: template
           icon: mdi:timer-plus-outline
+          content: '+5'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_tristan
+              minutes: 5
+        - type: template
+          icon: mdi:timer-plus-outline
           content: '+15'
           tap_action:
             action: perform-action
@@ -1254,6 +1272,15 @@ views:
             perform_action: script.temps_ecran_basculer
             data:
               appareil: iphone_elias
+        - type: template
+          icon: mdi:timer-plus-outline
+          content: '+5'
+          tap_action:
+            action: perform-action
+            perform_action: script.temps_ecran_ajouter
+            data:
+              appareil: iphone_elias
+              minutes: 5
         - type: template
           icon: mdi:timer-plus-outline
           content: '+15'
