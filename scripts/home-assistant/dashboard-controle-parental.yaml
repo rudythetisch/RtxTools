@@ -1754,6 +1754,12 @@ views:
         name: '  début'
       - entity: input_datetime.pause_auto_ecole_soir_fin
         name: '  fin (lendemain)'
+      - entity: input_boolean.pause_auto_ecole_lundi
+        name: École, lundi tôt
+      - entity: input_datetime.pause_auto_ecole_lundi_heure
+        name: '  heure'
+      - entity: input_number.pause_auto_ecole_lundi_duree
+        name: '  durée'
       - entity: input_boolean.pause_auto_athletisme
         name: Athlétisme (samedi)
       - entity: input_datetime.pause_auto_athletisme_heure
