@@ -3,6 +3,7 @@
 #
 # Pauses demandées par Rudy :
 #   - ecole_matin : jours d'école (lun–ven hors congés scolaires), 08:00, 15 min (départ à l'école) ;
+#   - ecole_lundi : lundis d'école, 07:30, 15 min (départ plus tôt le lundi ; ajoutée le 2026-12-13, s'ajoute à 08:00) ;
 #   - ecole_soir  : jours d'école, 19:00 (après le souper) jusqu'au lendemain 07:00 (heure de fin réglable,
 #                   input_datetime.pause_auto_ecole_soir_fin ; le vendredi soir, jusqu'au samedi matin) ;
 #   - athletisme  : samedi, 09:20, 15 min (départ à l'athlétisme ; le samedi, même en vacances).
@@ -29,7 +30,7 @@
 # Prérequis : pause-familiale.yaml à jour (champ motif + input_text.pause_familiale_motif, 2026-12-12).
 # 1. /config/configuration.yaml : blocs input_boolean, input_datetime, input_number (sous les clés existantes) et
 #    template (sous la clé template: existante s'il y en a une), puis recharger ces entrées et les entités template.
-#    Après création : passer les trois interrupteurs à « on », régler les heures (08:00, 19:00, 09:20), la fin du soir
+#    Après création : passer les quatre interrupteurs à « on », régler les heures (08:00, 19:00, 07:30, 09:20), la fin du soir
 #    (07:00) et les durées (15) une fois. Pas de `initial:` : il écraserait les réglages de Rudy à chaque redémarrage de HA.
 # 2. Automation pauses_automatiques (API config/automation/config/<id>).
 # 3. Bloc « Pauses automatiques » de la vue /controle-parental/pauses : dashboard-controle-parental.yaml.
@@ -42,6 +43,9 @@ input_boolean:
   pause_auto_ecole_soir:
     name: "Pause auto : école, soir"
     icon: mdi:weather-night
+  pause_auto_ecole_lundi:
+    name: "Pause auto : école, lundi tôt"
+    icon: mdi:calendar-week-begin
   pause_auto_athletisme:
     name: "Pause auto : athlétisme (samedi)"
     icon: mdi:run-fast
@@ -53,6 +57,10 @@ input_datetime:
     has_time: true
   pause_auto_ecole_soir_heure:
     name: "Pause auto école soir : heure"
+    has_date: false
+    has_time: true
+  pause_auto_ecole_lundi_heure:
+    name: "Pause auto école lundi : heure"
     has_date: false
     has_time: true
   pause_auto_athletisme_heure:
@@ -68,6 +76,14 @@ input_datetime:
 input_number:
   pause_auto_ecole_matin_duree:
     name: "Pause auto école matin : durée"
+    min: 5
+    max: 120
+    step: 5
+    unit_of_measurement: min
+    mode: box
+    icon: mdi:timer-outline
+  pause_auto_ecole_lundi_duree:
+    name: "Pause auto école lundi : durée"
     min: 5
     max: 120
     step: 5
@@ -117,12 +133,16 @@ template:
       at: input_datetime.pause_auto_ecole_soir_heure
       id: ecole_soir
     - trigger: time
+      at: input_datetime.pause_auto_ecole_lundi_heure
+      id: ecole_lundi
+    - trigger: time
       at: input_datetime.pause_auto_athletisme_heure
       id: athletisme
   variables:
     pauses:
       ecole_matin: {motif: "Départ à l'école 🎒", jour: ecole}
       ecole_soir: {motif: "Bonne nuit 🌙", jour: ecole}
+      ecole_lundi: {motif: "Départ à l'école 🎒", jour: lundi_ecole}
       athletisme: {motif: "Départ à l'athlétisme 🏃", jour: samedi}
     p: "{{ pauses[trigger.id] }}"
     # Minutes de pause : durée réglée, ou pour le soir jusqu'à l'heure de fin du lendemain
@@ -141,7 +161,9 @@ template:
     # Bon jour
     - condition: template
       value_template: >-
-        {{ is_state('binary_sensor.jour_d_ecole', 'on') if p.jour == 'ecole' else now().isoweekday() == 6 }}
+        {% if p.jour == 'ecole' %}{{ is_state('binary_sensor.jour_d_ecole', 'on') }}
+        {% elif p.jour == 'lundi_ecole' %}{{ is_state('binary_sensor.jour_d_ecole', 'on') and now().isoweekday() == 1 }}
+        {% else %}{{ now().isoweekday() == 6 }}{% endif %}
   actions:
     - if:
         - condition: state
