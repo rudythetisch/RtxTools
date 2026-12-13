@@ -2,8 +2,8 @@
 # Voir docs/network/mdm-local.md, section « Pauses automatiques ».
 #
 # Pauses demandées par Rudy :
-#   - ecole_matin : jours d'école (lun–ven hors congés scolaires), 08:00, 15 min (départ à l'école) ;
-#   - ecole_lundi : lundis d'école, 07:30, 15 min (départ plus tôt le lundi ; ajoutée le 2026-12-13, s'ajoute à 08:00) ;
+#   - ecole_matin : jours d'école sauf le lundi (mar–ven hors congés scolaires), 08:00, 15 min (départ à l'école) ;
+#   - ecole_lundi : lundis d'école, 07:30, 15 min (départ plus tôt le lundi ; ajoutée le 2026-12-13, remplace 08:00 ce jour-là) ;
 #   - ecole_soir  : jours d'école, 19:00 (après le souper) jusqu'au lendemain 07:00 (heure de fin réglable,
 #                   input_datetime.pause_auto_ecole_soir_fin ; le vendredi soir, jusqu'au samedi matin) ;
 #   - athletisme  : samedi, 09:20, 15 min (départ à l'athlétisme ; le samedi, même en vacances).
@@ -140,7 +140,7 @@ template:
       id: athletisme
   variables:
     pauses:
-      ecole_matin: {motif: "Départ à l'école 🎒", jour: ecole}
+      ecole_matin: {motif: "Départ à l'école 🎒", jour: ecole_sauf_lundi}
       ecole_soir: {motif: "Bonne nuit 🌙", jour: ecole}
       ecole_lundi: {motif: "Départ à l'école 🎒", jour: lundi_ecole}
       athletisme: {motif: "Départ à l'athlétisme 🏃", jour: samedi}
@@ -162,6 +162,7 @@ template:
     - condition: template
       value_template: >-
         {% if p.jour == 'ecole' %}{{ is_state('binary_sensor.jour_d_ecole', 'on') }}
+        {% elif p.jour == 'ecole_sauf_lundi' %}{{ is_state('binary_sensor.jour_d_ecole', 'on') and now().isoweekday() != 1 }}
         {% elif p.jour == 'lundi_ecole' %}{{ is_state('binary_sensor.jour_d_ecole', 'on') and now().isoweekday() == 1 }}
         {% else %}{{ now().isoweekday() == 6 }}{% endif %}
   actions:

@@ -1743,7 +1743,7 @@ views:
       - entity: binary_sensor.jour_d_ecole
         name: Aujourd'hui, jour d'école (congés FWB)
       - entity: input_boolean.pause_auto_ecole_matin
-        name: École, matin (lun–ven)
+        name: École, matin (mar–ven)
       - entity: input_datetime.pause_auto_ecole_matin_heure
         name: '  heure'
       - entity: input_number.pause_auto_ecole_matin_duree
