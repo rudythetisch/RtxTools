@@ -19,7 +19,7 @@ Mis en place le 2026-11-28. Pilote : iPad 5 de Cyril. iPhone Xs de Tristan ajout
 | Résumé hebdomadaire du temps d'écran aux parents (dimanche 20:00) | ✅ (à déployer) | Par enfant : temps décompté par jour face au quota, total de la semaine, temps ajouté, joué ailleurs, sessions, demandes de temps (accordées / refusées / sans suite). `sensor.temps_d_ecran_semaine` relève les compteurs à 23:59, `script.temps_ecran_stats_envoyer` (à la demande, `tester: true` = notification HA seulement), automation `temps_ecran_stats_hebdo`. Voir [temps-ecran-stats.yaml](../../scripts/home-assistant/temps-ecran-stats.yaml) |
 | Mode réduit (seules quelques apps essentielles) | ✅ | Profil `be.tixhon.mdm.restrictions.reduit` (`whitelistedAppBundleIDs`) installé/retiré par HA |
 | Pause familiale : tous les appareils des enfants coupés pour 15 min à 4 h, puis remis comme avant | ✅ (à déployer) | HA : mode Perdu (MDM) + coupure Internet (sans MDM), sessions arrêtées sans perte de temps. Voir [Pause familiale](#pause-familiale-2026-12-05) |
-| Pauses automatiques : jours d'école 08:00 (15 min) et 19:00 → lendemain 07:00, lundis d'école 07:30 (15 min), samedi 09:20 (15 min), suspendables dans HA | ✅ | Automation `pauses_automatiques` → `script.pause_familiale` avec un motif ; `binary_sensor.jour_d_ecole` (congés FWB). Voir [Pauses automatiques](#pauses-automatiques-2026-12-12) |
+| Pauses automatiques : jours d'école 08:00 (15 min, sauf lundi) et 19:00 → lendemain 07:00, lundis d'école 07:30 (15 min), samedi 09:20 (15 min), suspendables dans HA | ✅ | Automation `pauses_automatiques` → `script.pause_familiale` avec un motif ; `binary_sensor.jour_d_ecole` (congés FWB). Voir [Pauses automatiques](#pauses-automatiques-2026-12-12) |
 | Alerte si le profil MDM est retiré | ✅ | Webhook NanoMDM → HA : notification + coupure Internet |
 | Mesurer le temps d'écran réel | ❌ | Apple ne le donne à aucun MDM (seulement à Temps d'écran / Partage familial) |
 | Empêcher le retrait du profil MDM | ❌ | Réservé aux appareils inscrits via Apple Business/School Manager. Compensé par l'alerte |
@@ -147,8 +147,8 @@ Pause familiale lancée toute seule à heure fixe, demandée par Rudy. YAML : [s
 
 | Pause | Jours | Début | Fin | Motif affiché |
 |---|---|---|---|---|
-| École, matin (`ecole_matin`) | Jours d'école | 08:00 | +15 min | « Départ à l'école 🎒 » |
-| École, lundi tôt (`ecole_lundi`, 2026-12-13) | Lundis d'école (s'ajoute à 08:00) | 07:30 | +15 min | « Départ à l'école 🎒 » |
+| École, matin (`ecole_matin`) | Jours d'école sauf le lundi (2026-12-13) | 08:00 | +15 min | « Départ à l'école 🎒 » |
+| École, lundi tôt (`ecole_lundi`, 2026-12-13) | Lundis d'école (remplace 08:00 ce jour-là) | 07:30 | +15 min | « Départ à l'école 🎒 » |
 | École, soir (`ecole_soir`) | Jours d'école (le vendredi soir aussi, jusqu'au samedi matin) | 19:00 | lendemain 07:00 | « Bonne nuit 🌙 » |
 | Athlétisme (`athletisme`) | Samedi (vacances comprises) | 09:20 | +15 min | « Départ à l'athlétisme 🏃 » |
 
@@ -296,4 +296,4 @@ Restaurer le LXC 123 depuis vzdump. Tant que `data/` est intact (CA, base, certi
 - 2026-12-05 : pause familiale (tous les appareils des enfants coupés pour une durée, état rétabli à la fin), carte en tête de « Contrôle parental », raccourcis téléphone.
 - 2026-12-06 : iPhone 14 Pro d'Elias supervisé et inscrit. Réservation DHCP .99 sur la MAC matérielle, .99 dans `ENFANTS_MDM`, baux Kea supprimés. Restrictions de base (Contacts et Plans visibles, SumUp Business masquée), icône « Mon temps », mode réduit propre à l'appareil (Bitwarden et JBL One en plus, `restrictions-reduit-iphone_elias.mobileconfig`, base64 dans `profils_b64` de `script.mdm_mode_reduit`). HA : helpers, sensor, switch de verrouillage, sessions, mode Perdu, demande de temps, carte dans « Contrôle parental », pause familiale (passé dans `mdm_tous`). Pas d'arrêt sur inactivité (`inactivite` = 0, comme Tristan). Test réel : mode réduit → session (retiré) → arrêt (réinstallé), tous `Acknowledged`. Ajouté à `UDIDS` de `reconcilier.py` ensuite. Sauvegardes : `/config/backup-elias-20261206/` (HA), `/root/backup-elias-20261206-1312/` (LXC 123).
 - 2026-12-12 : pauses automatiques (jours d'école 08:00 15 min et 19:00 → lendemain 07:00, samedi 09:20 15 min), suspendables depuis la carte « Pause familiale » ; champ `motif` de `script.pause_familiale`.
-- 2026-12-13 : pause automatique du lundi 07:30 (15 min, lundis d'école, en plus de 08:00).
+- 2026-12-13 : pause automatique du lundi 07:30 (15 min, lundis d'école) ; celle de 08:00 n'a plus lieu le lundi (inutile, demande de Rudy).
