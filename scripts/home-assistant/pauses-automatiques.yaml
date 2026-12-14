@@ -205,7 +205,7 @@ template:
   variables:
     cibles:
       ipad_cyril: [notify.mobile_app_ipad_de_cyril]
-      iphone_tristan: []
+      iphone_tristan: [notify.mobile_app_iphone_tristan]   # app HA connectée avec ttixhon le 2026-12-14
       iphone_elias: [notify.mobile_app_iphone_elias]   # app HA connectée avec etixhon le 2026-12-14
     pauses:
       ecole_matin: {motif: "Départ à l'école 🎒", jour: ecole_sauf_lundi}
