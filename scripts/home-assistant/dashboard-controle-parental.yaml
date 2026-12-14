@@ -431,7 +431,7 @@ views:
       - type: custom:mushroom-template-card
         entity: input_boolean.pause_familiale
         primary: Pause familiale
-        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils choisis dans l''onglet Pauses{% endif %}'
+        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Mode réduit ou Internet coupé sur les appareils choisis dans l''onglet Pauses{% endif %}'
         icon: mdi:silverware-fork-knife
         icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
         tap_action:
@@ -1583,7 +1583,7 @@ views:
       - type: custom:mushroom-template-card
         entity: input_boolean.pause_familiale
         primary: Pause familiale
-        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Verrouille ou coupe les appareils cochés ci-dessous{% endif %}'
+        secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}{% set f = as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) %}⏸ {{ states(''input_text.pause_familiale_motif'') if states(''input_text.pause_familiale_motif'') not in ['''', ''unknown'', ''unavailable''] else ''En cours'' }} jusqu''à {{ f | timestamp_custom(''%H:%M'') }} · reste {{ [0, ((f - now().timestamp()) / 60) | round(0, ''ceil'') | int] | max }} min{% else %}Mode réduit ou Internet coupé sur les appareils cochés ci-dessous{% endif %}'
         icon: mdi:silverware-fork-knife
         icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''teal'' }}'
         tap_action:
@@ -1707,7 +1707,7 @@ views:
       heading_style: subtitle
       icon: mdi:checkbox-multiple-marked-outline
     - type: markdown
-      content: 'Modifiable hors pause. iPad et iPhones : mode Perdu. Appareils sans MDM : Internet coupé.'
+      content: 'Modifiable hors pause. iPad et iPhones : session arrêtée et mode réduit. Appareils sans MDM : Internet coupé.'
       card_mod:
         style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
     - type: entities
