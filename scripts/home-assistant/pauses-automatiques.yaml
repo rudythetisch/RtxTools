@@ -188,3 +188,74 @@ template:
       data:
         duree: "{{ duree | int(15) }}"
         motif: "{{ p.motif }}"
+
+# ---------------------------------------------------------------- automation pauses_automatiques_rappel
+# Rappels aux enfants 10 min puis 5 min avant chaque pause automatique programmée (demande de Rudy, 2026-12-14).
+# Mêmes règles que la pause : interrupteur actif, bon jour (école / lundi d'école / samedi), appareil coché dans la
+# liste de la pause familiale. Pas de rappel si une pause est déjà en cours, ni pour les pauses lancées à la main.
+# Canal : app HA de l'appareil de l'enfant (notify.mobile_app_*, table `cibles`). Un appareil sans app HA connectée
+# (liste vide) n'a pas de rappel : connecter l'app HA avec le compte de l'enfant, puis ajouter son service ici.
+- alias: "Pauses automatiques : rappel aux enfants (10 et 5 min avant)"
+  id: pauses_automatiques_rappel
+  mode: queued
+  triggers:
+    - trigger: time_pattern
+      minutes: "*"
+      seconds: 0
+  variables:
+    cibles:
+      ipad_cyril: [notify.mobile_app_ipad_de_cyril]
+      iphone_tristan: []
+      iphone_elias: []
+    pauses:
+      ecole_matin: {motif: "Départ à l'école 🎒", jour: ecole_sauf_lundi}
+      ecole_lundi: {motif: "Départ à l'école 🎒", jour: lundi_ecole}
+      ecole_soir: {motif: "Bonne nuit 🌙", jour: ecole}
+      athletisme: {motif: "Départ à l'athlétisme 🏃", jour: samedi}
+    ecole: "{{ is_state('binary_sensor.jour_d_ecole', 'on') }}"
+    jour_ok:
+      ecole: "{{ ecole }}"
+      ecole_sauf_lundi: "{{ ecole and now().isoweekday() != 1 }}"
+      lundi_ecole: "{{ ecole and now().isoweekday() == 1 }}"
+      samedi: "{{ now().isoweekday() == 6 }}"
+    # Pause qui commence dans 10 ou 5 min : {id, avance, heure, fin}
+    rappel: >-
+      {% set ns = namespace(r=none) %}
+      {% for id in pauses %}
+        {% set h = states('input_datetime.pause_auto_' ~ id ~ '_heure') %}
+        {% if is_state('input_boolean.pause_auto_' ~ id, 'on') and jour_ok[pauses[id].jour] | bool and h not in ['unknown', 'unavailable'] %}
+          {% set debut = today_at(h) %}
+          {% set avance = ((debut - now()).total_seconds() / 60) | round(0) | int %}
+          {% if avance in [10, 5] %}
+            {% if id == 'ecole_soir' %}{% set fin = 'demain ' ~ states('input_datetime.pause_auto_ecole_soir_fin')[:5] %}
+            {% else %}{% set fin = (debut + timedelta(minutes=states('input_number.pause_auto_' ~ id ~ '_duree') | int(15))).strftime('%H:%M') %}{% endif %}
+            {% set ns.r = {'id': id, 'avance': avance, 'heure': debut.strftime('%H:%M'), 'fin': fin} %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+      {{ ns.r }}
+  conditions:
+    - condition: template
+      value_template: "{{ rappel is mapping }}"
+    - condition: state
+      entity_id: input_boolean.pause_familiale
+      state: "off"
+  actions:
+    - repeat:
+        for_each: "{{ cibles | list }}"
+        sequence:
+          - if: "{{ is_state('input_boolean.pause_familiale_inclure_' ~ repeat.item, 'on') }}"
+            then:
+              - repeat:
+                  for_each: "{{ cibles[repeat.item] }}"
+                  sequence:
+                    - action: "{{ repeat.item }}"
+                      continue_on_error: true
+                      data:
+                        title: "⏸ Pause dans {{ rappel.avance }} min"
+                        message: >-
+                          {{ pauses[rappel.id].motif }} : pause de {{ rappel.heure }} à {{ rappel.fin }}.
+                          {{ 'Pense à sauvegarder ta partie.' if rappel.avance == 10 else 'Sauvegarde ta partie maintenant !' }}
+                        data:
+                          tag: pause-auto-rappel
+                          push: {interruption-level: time-sensitive}
