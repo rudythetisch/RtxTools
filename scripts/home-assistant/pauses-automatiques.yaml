@@ -206,7 +206,7 @@ template:
     cibles:
       ipad_cyril: [notify.mobile_app_ipad_de_cyril]
       iphone_tristan: []
-      iphone_elias: []
+      iphone_elias: [notify.mobile_app_iphone_elias]   # app HA connectée avec etixhon le 2026-12-14
     pauses:
       ecole_matin: {motif: "Départ à l'école 🎒", jour: ecole_sauf_lundi}
       ecole_lundi: {motif: "Départ à l'école 🎒", jour: lundi_ecole}
