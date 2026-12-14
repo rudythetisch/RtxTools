@@ -3,27 +3,33 @@
 #
 # Ce que fait la pause :
 #   - appareils MDM (iPad Cyril, iPhone Tristan, iPhone Elias) : session en cours arrêtée (temps restant conservé, le décompte
-#     s'arrête), puis mode Perdu avec le message « Pause familiale jusqu'à HH:MM » ;
+#     s'arrête) et mode réduit (liste blanche : Téléphone, Messages, Réglages, Horloge…). Plus de mode Perdu
+#     depuis le 2026-12-14 (choix de Rudy) : un iPhone en mode Perdu qui perd le Wi-Fi ne peut plus être débloqué
+#     à distance (incident de l'iPhone de Tristan, docs/network/mdm-local.md, Dépannage) ;
 #   - appareils sans MDM (Switch, Apple TV) : Internet coupé (pfSense). Un minuteur Internet en cours est
 #     suspendu et relancé à la fin avec le temps qu'il lui restait.
 #   - à la fin (heure atteinte ou « Terminer ») : seul ce que la pause a changé est rétabli. Un appareil déjà
-#     verrouillé ou déjà coupé avant la pause le reste. Les sessions ne redémarrent pas toutes seules (le repas
+#     verrouillé (mode Perdu, bouton « Verrouiller ») ou déjà coupé avant la pause le reste. Le mode réduit reste
+#     en place si le mode sessions est actif (c'est l'état normal hors session). Les sessions ne redémarrent pas toutes seules (le repas
 #     peut déborder) : l'enfant relance la sienne depuis « Mon temps », son temps restant est intact.
-#   - pendant la pause, une session lancée (portail, HA) est aussitôt arrêtée et l'appareil reverrouillé.
+#   - pendant la pause, une session lancée (portail, HA) est aussitôt arrêtée (retour au mode réduit).
+#   - reconcilier.py (LXC 123) garde le mode réduit pendant la pause même si le mode sessions est désactivé :
+#     l'automation temps_ecran_portail_etat lui pousse « actif = on » pour les appareils cochés (voir plus bas).
 #
 # Installation :
 # Le fichier a trois documents YAML (séparés par ---) : configuration.yaml, scripts, automations.
 # 1. /config/configuration.yaml : blocs input_boolean, input_datetime, input_text et input_number ci-dessous
 #    (sous les clés existantes), puis recharger les entrées correspondantes.
 # 2. Scripts pause_familiale et pause_familiale_fin (Paramètres → Scripts → YAML, ou API config/script/config/<id>).
-# 3. Automations pause_familiale_minuteur et pause_familiale_garde (API config/automation/config/<id>).
+# 3. Automations pause_familiale_minuteur et pause_familiale_garde (API config/automation/config/<id>), et dans
+#    temps_ecran_portail_etat : déclencheur input_boolean.pause_familiale et valeur `actif` (bloc en fin de fichier).
 # 4. Carte « Pause familiale » vues apercu (résumé) et pauses du dashboard /controle-parental : dashboard-controle-parental.yaml.
 #
 # Appareils concernés : liste de cases à cocher (input_boolean.pause_familiale_inclure_<appareil>), affichée sur la
 # carte « Pause familiale » du dashboard. Par défaut cochés : iPad de Cyril, iPhone de Tristan, iPhone d'Elias ;
 # décochés : Switch, Apple TV. Après création des helpers, les trois premiers sont à passer à « on » une fois
 # (pas de `initial:` : il écraserait le choix de Rudy à chaque redémarrage de HA). Le choix est mémorisé.
-# Les appareils MDM (mode Perdu) sont dans `mdm_tous`, les autres (Internet coupé) dans `internet_tous`.
+# Les appareils MDM (mode réduit) sont dans `mdm_tous`, les autres (Internet coupé) dans `internet_tous`.
 # L'iPhone d'Elias est passé au MDM le 2026-12-06 (déplacé dans `mdm_tous`, session ajoutée à pause_familiale_garde).
 
 # ---------------------------------------------------------------- configuration.yaml
@@ -57,13 +63,13 @@ input_datetime:
 
 input_text:
   # Ce que la pause a changé, pour le rétablir à la fin (JSON) :
-  #   v = appareils MDM verrouillés par la pause, i = appareils coupés par la pause,
+  #   v = appareils MDM mis en mode réduit par la pause (hors arrêt de session), i = appareils coupés par la pause,
   #   m = minutes restantes des minuteurs Internet suspendus, s = sessions arrêtées par la pause
   pause_familiale_etat:
     name: "Pause familiale : état à rétablir"
     max: 255
     icon: mdi:content-save-outline
-  # Motif affiché (mode Perdu, notifications) : « Pause familiale 🍽️ » par défaut, autre texte pour les pauses
+  # Motif affiché (notifications aux parents, dashboard) : « Pause familiale 🍽️ » par défaut, autre texte pour les pauses
   # automatiques (pauses-automatiques.yaml, 2026-12-12)
   pause_familiale_motif:
     name: "Pause familiale : motif"
@@ -85,9 +91,9 @@ input_number:
 # ---------------------------------------------------------------- script.pause_familiale
 # Champs : duree (minutes depuis maintenant ; absent = input_number.pause_familiale_duree),
 #          prolonger (minutes ajoutées à la fin d'une pause en cours, ex. +15),
-#          motif (texte du mode Perdu et des notifications ; absent = « Pause familiale 🍽️ »). Pendant une pause,
+#          motif (texte des notifications ; absent = « Pause familiale 🍽️ »). Pendant une pause,
 #          le motif du début est gardé.
-# Si une pause est déjà en cours, seule l'heure de fin change (et le message du mode Perdu).
+# Si une pause est déjà en cours, seule l'heure de fin change.
 pause_familiale:
   alias: "Pause familiale : commencer / prolonger"
   icon: mdi:silverware-fork-knife
@@ -132,7 +138,6 @@ pause_familiale:
     motif_txt: >-
       {% set m = states('input_text.pause_familiale_motif') if en_cours else (motif if motif is defined else '') %}
       {{ m if m and m not in ['unknown', 'unavailable'] else 'Pause familiale 🍽️' }}
-    message: "{{ motif_txt }} jusqu'à {{ heure }}"
   sequence:
     - if: "{{ not en_cours and mdm | length + internet | length == 0 }}"
       then:
@@ -143,17 +148,9 @@ pause_familiale:
       target: {entity_id: input_datetime.pause_familiale_fin}
       data: {timestamp: "{{ fin }}"}
 
-    # Pause déjà en cours : nouveau message sur les appareils verrouillés par la pause, et c'est tout
+    # Pause déjà en cours : seule l'heure de fin change
     - if: "{{ en_cours }}"
       then:
-        - variables:
-            etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
-        - repeat:
-            for_each: "{{ etat.v | default([]) }}"
-            sequence:
-              - action: script.mdm_mode_perdu
-                continue_on_error: true
-                data: {appareil: "{{ repeat.item }}", verrouiller: true, message: "{{ message }}"}
         - action: script.notifier_parents
           data: {title: "⏸ {{ motif_txt }} : prolongée", message: "Jusqu'à {{ heure }}."}
         - stop: "Pause prolongée"
@@ -164,9 +161,11 @@ pause_familiale:
           {% set ns = namespace(l=[]) %}
           {% for a in mdm %}{% if is_state('input_boolean.temps_ecran_' ~ a ~ '_session', 'on') %}{% set ns.l = ns.l + [a] %}{% endif %}{% endfor %}
           {{ ns.l }}
-        a_verrouiller: >-
+        # Appareils pas encore en mode réduit et sans session à arrêter : mode sessions désactivé, en pratique.
+        # Avec le mode sessions actif, c'est l'arrêt de la session qui remet le mode réduit.
+        a_reduire: >-
           {% set ns = namespace(l=[]) %}
-          {% for a in mdm %}{% if not is_state('input_boolean.mdm_' ~ a ~ '_verrouille', 'on') %}{% set ns.l = ns.l + [a] %}{% endif %}{% endfor %}
+          {% for a in mdm %}{% if not is_state('input_boolean.mdm_' ~ a ~ '_reduit', 'on') and not (a in sessions and is_state('input_boolean.temps_ecran_actif', 'on')) %}{% set ns.l = ns.l + [a] %}{% endif %}{% endfor %}
           {{ ns.l }}
         minuteurs: >-
           {% set ns = namespace(d={}) %}
@@ -183,32 +182,29 @@ pause_familiale:
     - action: input_text.set_value
       target: {entity_id: input_text.pause_familiale_etat}
       data:
-        value: "{{ {'v': a_verrouiller, 'i': a_couper, 'm': minuteurs, 's': sessions} | to_json }}"
+        value: "{{ {'v': a_reduire, 'i': a_couper, 'm': minuteurs, 's': sessions} | to_json }}"
     - action: input_text.set_value
       target: {entity_id: input_text.pause_familiale_motif}
       data: {value: "{{ motif_txt }}"}
     - action: input_boolean.turn_on
       target: {entity_id: input_boolean.pause_familiale}
 
-    # 1. Arrêter les sessions (le décompte s'arrête, le temps restant est gardé). Avant le mode Perdu, pour que
-    #    l'iPad/iPhone encore déverrouillé accepte le profil mode réduit (sinon NotNow).
+    # 1. Arrêter les sessions : le décompte s'arrête, le temps restant est gardé, le mode réduit est remis
     - repeat:
         for_each: "{{ sessions }}"
         sequence:
           - action: script.temps_ecran_session
             continue_on_error: true
             data: {appareil: "{{ repeat.item }}", demarrer: false}
-    - if: "{{ sessions | length > 0 }}"
-      then:
-        - delay: {seconds: 5}
 
-    # 2. Mode Perdu sur les appareils MDM (même ceux déjà verrouillés : le message affiche l'heure de fin)
+    # 2. Mode réduit sur les autres appareils MDM qui ne l'ont pas. Appareil verrouillé (réponse NotNow) :
+    #    reconcilier.py réessaie toutes les 5 min.
     - repeat:
-        for_each: "{{ mdm | list }}"
+        for_each: "{{ a_reduire }}"
         sequence:
-          - action: script.mdm_mode_perdu
+          - action: script.mdm_mode_reduit
             continue_on_error: true
-            data: {appareil: "{{ repeat.item }}", verrouiller: true, message: "{{ message }}"}
+            data: {appareil: "{{ repeat.item }}", actif: true}
 
     # 3. Internet coupé pour les appareils sans MDM ; minuteurs suspendus (relancés à la fin)
     - repeat:
@@ -228,7 +224,7 @@ pause_familiale:
       data:
         title: "⏸ {{ motif_txt }} jusqu'à {{ heure }}"
         message: >-
-          {% if mdm %}Verrouillés : {% for a in mdm %}{{ mdm[a].prenom }}{{ ', ' if not loop.last }}{% endfor %}{% if sessions %} (session arrêtée, temps restant gardé){% endif %}. {% endif %}
+          {% if mdm %}Mode réduit : {% for a in mdm %}{{ mdm[a].prenom }}{{ ', ' if not loop.last }}{% endfor %}{% if sessions %} (session arrêtée, temps restant gardé){% endif %}. {% endif %}
           {% if a_couper %}Internet coupé : {% for a in a_couper %}{{ internet[a].nom }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}
 
 # ---------------------------------------------------------------- script.pause_familiale_fin
@@ -263,12 +259,16 @@ pause_familiale_fin:
     - action: input_boolean.turn_off
       target: {entity_id: input_boolean.pause_familiale}
 
-    - repeat:
-        for_each: "{{ etat.v | default([]) }}"
-        sequence:
-          - action: script.mdm_mode_perdu
-            continue_on_error: true
-            data: {appareil: "{{ repeat.item }}", verrouiller: false}
+    # Mode réduit : il reste si le mode sessions est actif (état normal hors session). Sinon, le retirer des
+    # appareils où la pause l'a installé.
+    - if: "{{ not is_state('input_boolean.temps_ecran_actif', 'on') }}"
+      then:
+        - repeat:
+            for_each: "{{ etat.v | default([]) }}"
+            sequence:
+              - action: script.mdm_mode_reduit
+                continue_on_error: true
+                data: {appareil: "{{ repeat.item }}", actif: false}
 
     # Internet : rétablir ce que la pause a coupé, sauf les appareils dont le minuteur doit reprendre
     # (script.minuteur_appareil rouvre Internet lui-même)
@@ -299,7 +299,7 @@ pause_familiale_fin:
       data:
         title: "▶ {{ motif_txt }} : terminée{{ '' if raison | default('annulee') == 'fin' else ' (avant l’heure)' }}"
         message: >-
-          Appareils débloqués (code de l'appareil demandé).
+          {{ 'Les sessions sont de nouveau possibles.' if is_state('input_boolean.temps_ecran_actif', 'on') else 'Appareils remis comme avant.' }}
           {% for a in etat.s | default([]) if a in mdm %}{{ mdm[a].prenom }} peut relancer sa session depuis « Mon temps » (reste {{ states(mdm[a].sensor) | int(0) }} min). {% endfor %}
           {% for a in minuteurs %}{{ internet[a].nom }} : minuteur relancé ({{ minuteurs[a] }} min). {% endfor %}
 
@@ -329,8 +329,8 @@ pause_familiale_fin:
       data: {raison: fin}
 
 # ---------------------------------------------------------------- automation pause_familiale_garde
-# Une session démarrée pendant la pause (icône « Mon temps », HA) lève le mode Perdu : on l'arrête et on reverrouille.
-# Pour libérer un seul enfant pendant la pause : « Débloquer » sur sa carte (mode Perdu levé, pas de session).
+# Une session démarrée pendant la pause (icône « Mon temps », HA) lève le mode réduit : on l'arrête et on le remet.
+# Pour libérer un seul enfant pendant la pause : décocher son appareil dans la liste, puis lancer sa session.
 - alias: "Pause familiale : pas de session pendant la pause"
   id: pause_familiale_garde
   mode: queued
@@ -358,9 +358,21 @@ pause_familiale_fin:
   actions:
     - action: script.temps_ecran_session
       data: {appareil: "{{ appareil }}", demarrer: false}
-    - delay: {seconds: 5}
-    - action: script.mdm_mode_perdu
-      data: {appareil: "{{ appareil }}", verrouiller: true, message: "{{ motif_txt }} jusqu'à {{ heure }}"}
+    # Mode sessions désactivé : l'arrêt de la session ne remet pas le mode réduit
+    - if: "{{ not is_state('input_boolean.mdm_' ~ appareil ~ '_reduit', 'on') }}"
+      then:
+        - action: script.mdm_mode_reduit
+          data: {appareil: "{{ appareil }}", actif: true}
     - action: script.notifier_parents
       data:
         message: "Session refusée sur {{ noms[appareil] | default(appareil) }} : {{ motif_txt }} jusqu'à {{ heure }}."
+
+# ---------------------------------------------------------------- automation temps_ecran_portail_etat (modification)
+# Cette automation (API HA, voir mdm.yaml) pousse l'état de chaque appareil vers le LXC 123, où reconcilier.py impose
+# le mode réduit si actif = on et session = off. Deux ajouts pour la pause (2026-12-14) :
+#   - déclencheur d'état sur input_boolean.pause_familiale ;
+#   - valeur `actif` de rest_command.portail_etat (sinon, mode sessions désactivé, le réconciliateur retirerait le mode
+#     réduit pendant la pause) :
+#       actif: >-
+#         {{ 'on' if is_state('input_boolean.temps_ecran_actif', 'on') or (is_state('input_boolean.pause_familiale', 'on')
+#            and is_state('input_boolean.pause_familiale_inclure_' ~ repeat.item, 'on')) else 'off' }}
