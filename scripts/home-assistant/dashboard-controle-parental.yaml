@@ -1862,6 +1862,21 @@ views:
         name: Week-end (sam + dim)
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+    - type: heading
+      heading: Apps du mode réduit
+      heading_style: subtitle
+      icon: mdi:apps-box
+    - type: custom:mushroom-template-card
+      primary: Choisir les apps du mode réduit
+      secondary: Par enfant, les apps utilisables hors session. Code parent demandé la première fois (Wi-Fi de la maison).
+      icon: mdi:format-list-checks
+      icon_color: purple
+      multiline_secondary: true
+      tap_action:
+        action: url
+        url_path: http://192.168.10.34:8082/parents
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(156, 39, 176); background: rgba(156, 39, 176, 0.05); border-radius: 14px; box-shadow: none; }'
   - type: grid
     cards:
     - type: heading

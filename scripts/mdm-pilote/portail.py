@@ -8,12 +8,23 @@
   « Demander » n'est actif que s'il reste moins de 30 min. Anti-appuis multiples : boutons grisés dès le 1er appui (JS),
   verrou par appareil, Commencer/Arrêter ignoré tant que HA n'a pas confirmé (15 s max), Demander/Annuler : 3 s.
 - POST /reponse (en-tête X-Cle)                      HA pousse la réponse du parent {appareil, statut: accordee|refusee, minutes}
+- GET  /parents                                     page « Apps du mode réduit » (parents) : cocher les apps autorisées
+                                                     en mode réduit pour chaque enfant (voir reduit.py). Code parent
+                                                     (PARENTS_PIN du .env) demandé une fois, retenu par un cookie ;
+                                                     refusée depuis les appareils des enfants (ENFANTS_IPS).
+- POST /reduit (en-tête X-Cle)                       HA (script.mdm_mode_reduit) : {appareil, actif: on|off} → installe
+                                                     le mode réduit avec la liste actuelle de l'enfant, ou le retire
 Aucun jeton HA ici : HA pousse l'état, la page déclenche un webhook local."""
-import http.server, json, pathlib, html, urllib.request, urllib.parse, time, hmac, threading
+import http.server, http.cookies, json, pathlib, html, urllib.request, urllib.parse, time, hmac, hashlib, threading
+import reduit
 here = pathlib.Path(__file__).resolve().parent
 env = dict(l.split("=", 1) for l in (here / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
 TOKEN, CLE, WEBHOOK = env["PORTAIL_URL_TOKEN"], env["PORTAIL_CLE_HA"], env["HA_WEBHOOK_BASCULER"]
 WEBHOOK_DEMANDE = env.get("HA_WEBHOOK_DEMANDE", "")  # vide : bouton « Demander » masqué
+# Page parents « Apps du mode réduit » (2026-12-16) : sans PARENTS_PIN dans le .env, la page est désactivée
+PARENTS_PIN = env.get("PARENTS_PIN", "")
+ENFANTS_IPS = {ip.strip() for ip in env.get("ENFANTS_IPS", "192.168.10.96,192.168.10.97,192.168.10.99").split(",") if ip.strip()}
+COOKIE_PARENT = hmac.new(PARENTS_PIN.encode(), b"parents-mode-reduit", hashlib.sha256).hexdigest() if PARENTS_PIN else ""
 APPAREILS = {"ipad_cyril": "Cyril", "iphone_tristan": "Tristan", "iphone_elias": "Elias"}  # prénom affiché
 TYPES = {"ipad_cyril": "iPad", "iphone_tristan": "iPhone", "iphone_elias": "iPhone"}  # « utiliser ton iPad / iPhone »
 ETAT_F = here / "data" / "portail-etat.json"
@@ -132,6 +143,70 @@ def page(app):
                        bouton="#c62828" if ses else "#2e7d32",
                        refresh=3 if attente or rebond_demande(app) else 20).encode()
 
+# ---------- Page parents « Apps du mode réduit » ----------
+PAGE_P = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Apps du mode réduit</title><style>
+body{{margin:0;font-family:-apple-system,system-ui,Roboto,sans-serif;background:#f4f1fb;color:#2d2340}}
+.c{{max-width:620px;margin:0 auto;padding:16px}} h1{{font-size:22px;margin:8px 0 4px}} .m{{color:#6d6385;font-size:14px}}
+.tabs{{display:flex;gap:8px;margin:16px 0}} .tabs a{{flex:1;text-align:center;padding:12px 0;border-radius:14px;
+background:#fff;color:#2d2340;text-decoration:none;font-weight:600}} .tabs a.on{{background:#7b3fe4;color:#fff}}
+h2{{font-size:16px;margin:22px 0 8px;color:#5b4f73}} label{{display:flex;align-items:center;gap:12px;background:#fff;
+border-radius:12px;padding:12px 14px;margin:6px 0;font-size:17px}} input[type=checkbox]{{width:24px;height:24px}}
+label.g{{color:#8a80a0}} .b{{font-size:18px;font-weight:700;border:0;border-radius:16px;padding:16px 0;width:100%;
+color:#fff;background:#2e7d32;margin-top:18px}} .s{{background:#8a80a0;font-size:15px;padding:10px 0}}
+.msg{{background:#e8f5e9;color:#2e7d32;border-radius:12px;padding:12px;margin:12px 0}} .ko{{background:#ffebee;color:#c62828}}
+.pin input{{font-size:22px;padding:12px;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #ccc}}
+</style></head><body><div class="c">{corps}</div></body></html>"""
+
+def page_pin(erreur=False):
+    msg = '<div class="msg ko">Code incorrect.</div>' if erreur else ""
+    return PAGE_P.format(corps=f"""<h1>Apps du mode réduit</h1><p class="m">Réservé aux parents.</p>{msg}
+<form class="pin" method="post" action="/parents/connexion"><input name="pin" type="password" inputmode="numeric"
+autocomplete="current-password" placeholder="Code parent" autofocus><button class="b">Entrer</button></form>""").encode()
+
+def page_parents(app, msg=""):
+    conf, inst = reduit.charger()[app], reduit.apps_installees(app)
+    e = etat.get(app, {})
+    en_reduit = e.get("actif") == "on" and e.get("session") != "on"
+    onglets = "".join(f'<a class="{"on" if a == app else ""}" href="/parents?enfant={a}">{html.escape(n)}</a>'
+                      for a, n in reduit.PRENOMS.items())
+    def case(b, n, gris=False):
+        coche = " checked" if b in conf or gris else ""
+        return (f'<label class="{"g" if gris else ""}"><input type="checkbox" name="a" value="{html.escape(b)}"'
+                f'{coche}{" disabled" if gris else ""}>{html.escape(n)}</label>')
+    apple = sorted(reduit.APPLE.items(), key=lambda x: x[1].lower())
+    autres = dict(inst["apps"]) | {b: n for b, n in conf.items() if b not in reduit.APPLE and b not in reduit.TOUJOURS}
+    autres = sorted(autres.items(), key=lambda x: x[1].lower())
+    maj = time.strftime("le %d/%m à %H:%M", time.localtime(inst["ts"])) if inst["ts"] else "jamais"
+    etat_txt = ("En mode réduit maintenant : une modification s'applique tout de suite (quelques secondes, ou "
+                "au déverrouillage de l'appareil)." if en_reduit else
+                "Pas en mode réduit maintenant : la liste servira au prochain passage en mode réduit.")
+    msgs = {"ok": "✅ Enregistré.", "okapp": "✅ Enregistré et envoyé à l'appareil.",
+            "liste": "✅ Liste des apps actualisée.", "liste-ko": "L'appareil n'a pas répondu (éteint ? hors Wi-Fi ?). Réessaie plus tard."}
+    bloc_msg = f'<div class="msg{" ko" if msg.endswith("-ko") else ""}">{msgs[msg]}</div>' if msg in msgs else ""
+    corps = f"""<h1>Apps du mode réduit</h1><p class="m">Apps utilisables hors session (entre les sessions, temps
+épuisé, pauses). Les autres apps restent installées mais disparaissent de l'écran.</p>
+<div class="tabs">{onglets}</div>{bloc_msg}<p class="m">{etat_txt}</p>
+<form method="post" action="/parents/{app}/enregistrer">
+<h2>Toujours autorisées</h2>{"".join(case(b, n, True) for b, n in reduit.TOUJOURS.items())}
+<h2>Apps Apple</h2>{"".join(case(b, n) for b, n in apple)}
+<h2>Apps installées</h2>{"".join(case(b, n) for b, n in autres) or '<p class="m">Aucune liste : appuie sur « Actualiser ».</p>'}
+<button class="b">Enregistrer</button></form>
+<form method="post" action="/parents/{app}/actualiser"><button class="b s">Actualiser la liste des apps installées
+(dernière : {maj})</button></form>
+<p class="m">Une app Apple masquée par les restrictions de base reste invisible même cochée.</p>"""
+    return PAGE_P.format(corps=corps).encode()
+
+def enregistrer_parents(app, coches):
+    """Enregistre la liste cochée ; si l'appareil est en mode réduit, lui envoie tout de suite la nouvelle version."""
+    noms = reduit.APPLE | reduit.apps_installees(app)["apps"] | reduit.charger()[app]
+    reduit.enregistrer(app, {b: noms.get(b, b) for b in coches if b})
+    e = etat.get(app, {})
+    if e.get("actif") == "on" and e.get("session") != "on":
+        try: reduit.installer(app); return "okapp"
+        except Exception as ex: print("envoi du mode réduit en échec:", ex, flush=True)
+    return "ok"
+
 class H(http.server.BaseHTTPRequestHandler):
     def _ok_token(self, q): return hmac.compare_digest(q.get("k", [""])[0], TOKEN)
     def _send(self, code, body=b"", ctype="text/html; charset=utf-8", loc=None):
@@ -139,8 +214,20 @@ class H(http.server.BaseHTTPRequestHandler):
         if loc: self.send_header("Location", loc)
         self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def _parent_ok(self):
+        """Page parents : activée (PARENTS_PIN), pas depuis un appareil d'enfant."""
+        return bool(PARENTS_PIN) and self.client_address[0] not in ENFANTS_IPS
+    def _cookie_ok(self):
+        c = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
+        return "parent" in c and hmac.compare_digest(c["parent"].value, COOKIE_PARENT)
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); app = u.path.strip("/"); q = urllib.parse.parse_qs(u.query)
+        if app == "parents":
+            if not self._parent_ok(): return self._send(404, b"introuvable")
+            if not self._cookie_ok(): return self._send(200, page_pin())
+            enfant = q.get("enfant", ["ipad_cyril"])[0]
+            if enfant not in reduit.UDIDS: enfant = "ipad_cyril"
+            return self._send(200, page_parents(enfant, q.get("msg", [""])[0]))
         if app in APPAREILS and self._ok_token(q): return self._send(200, page(app))
         self._send(404, b"introuvable")
     def do_POST(self):
@@ -154,6 +241,31 @@ class H(http.server.BaseHTTPRequestHandler):
                             "inactivite": d.get("inactivite"), "plafond": d.get("plafond"), "ts": time.time()}
                 ETAT_F.write_text(json.dumps(etat))
             return self._send(200, b"ok", "text/plain")
+        if u.path == "/reduit":  # HA : installer (liste actuelle de l'enfant) ou retirer le mode réduit
+            if not hmac.compare_digest(self.headers.get("X-Cle", ""), CLE): return self._send(403, b"refus")
+            d = json.loads(data or b"{}"); app = d.get("appareil")
+            if app not in reduit.UDIDS: return self._send(400, b"appareil inconnu", "text/plain")
+            try: cu = reduit.installer(app) if d.get("actif") == "on" else reduit.retirer(app)
+            except Exception as ex: return self._send(502, f"NanoMDM: {ex}".encode(), "text/plain")
+            return self._send(200, json.dumps({"commande": cu}).encode(), "application/json")
+        if u.path.startswith("/parents/"):
+            if not self._parent_ok(): return self._send(404, b"introuvable")
+            parts = u.path.strip("/").split("/"); form = urllib.parse.parse_qs(data.decode())
+            if parts == ["parents", "connexion"]:
+                if hmac.compare_digest(form.get("pin", [""])[0], PARENTS_PIN):
+                    self.send_response(303); self.send_header("Location", "/parents")
+                    self.send_header("Set-Cookie", f"parent={COOKIE_PARENT}; Max-Age=31536000; Path=/parents; HttpOnly; SameSite=Lax")
+                    self.send_header("Content-Length", "0"); self.end_headers(); return
+                time.sleep(2)  # freine les essais
+                return self._send(200, page_pin(erreur=True))
+            if not self._cookie_ok(): return self._send(303, b"", loc="/parents")
+            if len(parts) == 3 and parts[1] in reduit.UDIDS and parts[2] == "enregistrer":
+                msg = enregistrer_parents(parts[1], form.get("a", []))
+                return self._send(303, b"", loc=f"/parents?enfant={parts[1]}&msg={msg}")
+            if len(parts) == 3 and parts[1] in reduit.UDIDS and parts[2] == "actualiser":
+                ok = reduit.actualiser_apps(parts[1])
+                return self._send(303, b"", loc=f"/parents?enfant={parts[1]}&msg={'liste' if ok else 'liste-ko'}")
+            return self._send(404, b"introuvable")
         if u.path == "/reponse":
             if not hmac.compare_digest(self.headers.get("X-Cle", ""), CLE): return self._send(403, b"refus")
             r = json.loads(data or b"{}"); app = r.get("appareil")

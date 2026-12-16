@@ -10,8 +10,9 @@
 #    numériques et Entités de modèle.
 #
 # 3. Créés via l API (scripts.yaml / automations.yaml / dashboard, pas ici) : voir la doc.
-#    script.mdm_mode_perdu, script.mdm_mode_reduit (base64 du profil mode réduit dans la
-#    variable profil_b64), script.temps_ecran_session / _basculer / _ajouter, automations
+#    script.mdm_mode_perdu, script.mdm_mode_reduit (depuis le 2026-12-16 : appelle rest_command.portail_reduit,
+#    plus de base64 du profil dans HA ; la liste des apps se règle sur la page « Apps du mode réduit » du portail),
+#    script.temps_ecran_session / _basculer / _ajouter, automations
 #    mdm_evenements (webhook NanoMDM), temps_ecran_decompte, temps_ecran_minuit,
 #    temps_ecran_activation, temps_ecran_portail_basculer (webhook du portail), temps_ecran_portail_etat,
 #    temps_ecran_portail_demande (demande de temps, YAML dans temps-ecran-demande.yaml),
@@ -46,6 +47,17 @@ rest_command:
     content_type: "application/json"
     timeout: 10
     payload: '{"appareil": "{{ appareil }}", "restant": {{ restant | int(0) }}, "session": "{{ session }}", "actif": "{{ actif }}", "inactivite": {{ (inactivite if inactivite is defined else states("input_number.temps_ecran_inactivite_min")) | float(0) | int }}}'
+  # Mode réduit (2026-12-16) : le portail installe le profil avec la liste d'apps actuelle de l'enfant
+  # (data/reduit-apps.json, page parents http://192.168.10.34:8082/parents) ou le retire.
+  # Utilisé par script.mdm_mode_reduit à la place de nanomdm_commande + profil_b64.
+  portail_reduit:
+    url: "http://192.168.10.34:8082/reduit"
+    method: post
+    headers:
+      X-Cle: !secret portail_cle_ha
+    content_type: "application/json"
+    timeout: 20
+    payload: '{"appareil": "{{ appareil }}", "actif": "{{ actif }}"}'
   # Réponse du parent à une demande de temps (statut accordee|refusee) — voir temps-ecran-demande.yaml
   portail_reponse:
     url: "http://192.168.10.34:8082/reponse"
