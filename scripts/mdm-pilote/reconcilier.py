@@ -2,22 +2,21 @@
 """Vérifie toutes les 5 min (timer systemd mdm-reconcilier) que le profil « mode réduit » de chaque appareil
 correspond à l'état voulu par HA (poussé dans data/portail-etat.json) :
   voulu = mode sessions actif ET pas de session en cours.
+Si le profil est présent mais n'est pas la version actuelle (PayloadUUID différent : liste d'apps modifiée par
+un parent sur la page « Apps du mode réduit »), il est réinstallé (même identifiant : remplacé).
 Demande ProfileList à l'appareil, installe ou retire le profil si besoin. Une commande refusée « NotNow »
 (appareil verrouillé) est retirée de la file pour ne pas être rejouée plus tard au mauvais moment
 (ex. installation du mode réduit en pleine session) : la vérification suivante réessaiera."""
 import json, pathlib, plistlib, time, uuid, base64, urllib.request, sys
 here = pathlib.Path(__file__).resolve().parent
 env = dict(l.split("=", 1) for l in (here / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
-UDIDS = {"ipad_cyril": "c13bcaeb74adfff09b2bead35a27d64591aed05f",
-         "iphone_tristan": "00008020-0010784C2690003A",
-         "iphone_elias": "00008120-0005444E36F3C01E"}
-IDENT = "be.tixhon.mdm.restrictions.reduit"
-PROFIL = here / "profiles" / "restrictions-reduit.mobileconfig"
+import reduit  # liste des apps par enfant (page « Apps du mode réduit » du portail) et profils générés
+UDIDS, IDENT = reduit.UDIDS, reduit.IDENT
 
 def profil(app):
-    """Mode réduit propre à l'appareil (apps en plus, voir make-restrictions.py) s'il existe, sinon le commun."""
-    propre = here / "profiles" / f"restrictions-reduit-{app}.mobileconfig"
-    return propre if propre.exists() else PROFIL
+    """Profil mode réduit de l'appareil (data/reduit-apps.json → profiles/restrictions-reduit-<app>.mobileconfig)."""
+    f = reduit.chemin_profil(app)
+    return f if f.exists() else reduit.ecrire_profil(app)
 QUEUE = here / "data" / "nanomdm-dbkv" / "queue"
 ETAT = here / "data" / "portail-etat.json"
 AUTH = "Basic " + base64.b64encode(f"nanomdm:{env['NANOMDM_API_KEY']}".encode()).decode()
@@ -76,14 +75,17 @@ def main():
         r = commande(udid, {"RequestType": "ProfileList"})
         if r.get("Status") != "Acknowledged":
             log(app, "ProfileList :", r.get("Status")); continue
-        present = any(p.get("PayloadIdentifier") == IDENT for p in r.get("ProfileList", []))
-        if voulu == present:
+        installes = [p for p in r.get("ProfileList", []) if p.get("PayloadIdentifier") == IDENT]
+        present = bool(installes)
+        a_jour = present and installes[0].get("PayloadUUID") == reduit.uuid_profil(app)
+        if voulu == present and (a_jour or not voulu):
             continue
         if voulu:
             r = commande(udid, {"RequestType": "InstallProfile", "Payload": profil(app).read_bytes()})
         else:
             r = commande(udid, {"RequestType": "RemoveProfile", "Identifier": IDENT})
-        log(app, ("installation" if voulu else "retrait"), "du mode réduit (écart corrigé) :", r.get("Status"))
+        quoi = ("mise à jour" if present else "installation") if voulu else "retrait"
+        log(app, quoi, "du mode réduit (écart corrigé) :", r.get("Status"))
 
 if __name__ == "__main__":
     try: main()
