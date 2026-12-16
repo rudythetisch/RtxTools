@@ -1,0 +1,199 @@
+# Arrêt des sessions sur inactivité réseau — iPad de Cyril (2026-11-29), iPhones de Tristan et Elias (2026-12-16)
+# Pendant une session, chaque minute, HA lit dans pfSense le trafic de l'appareil (somme des bytes_total de ses
+# états pf, capteurs rest de mdm.yaml). Si la hausse reste sous le seuil de l'appareil pendant
+# input_number.temps_ecran_inactivite_min minutes (10, commun ; 0 = jamais), la session est arrêtée comme avec
+# le bouton Arrêter (mode réduit, temps restant conservé) et les parents sont notifiés.
+#
+# Seuils (Ko/min) : iPad Cyril temps_ecran_seuil_activite_ko (20), iPhone Tristan _tristan (60), iPhone Elias _elias (60).
+# Mesure au repos du 2026-12-16 (10 min, mode réduit) : iPad 0 à 1,2 Ko/min ; Tristan un pic à 41 ; Elias pics à 28
+# et 48,5 (iCloud, CDN, APNs). D'où, pour les iPhones :
+# - un pic isolé ne remet pas le compteur d'inactivité à zéro : il faut 2 minutes actives d'affilée, ou une minute
+#   « forte » (4 × le seuil, ou 10 nouvelles connexions en 2 min : en pleine utilisation, la somme des octets peut
+#   baisser quand des connexions se ferment, l'automation verrait alors une fausse minute calme) ;
+# - l'inactivité n'est comptée que si l'iPhone a donné un signe de vie sur le Wi-Fi (trafic ou nouvelle connexion)
+#   dans les 5 dernières minutes. Parti en 4G/5G, il ne laisse dans pfSense que des états figés (gardés ~24 h) :
+#   le compteur est remis à 0 et il n'y a pas d'arrêt.
+# Si pfSense ne répond pas (capteur indisponible), la minute n'est pas comptée.
+#
+# Installation :
+# 1. Capteurs rest et input_number : voir mdm.yaml (configuration.yaml), puis recharger RESTful et Entrées numériques,
+#    et régler les seuils des iPhones à 60 (input_number.set_value : pas d'initial, sinon remis à chaque reload).
+# 2. Automation ci-dessous via l'API (config/automation/config/temps_ecran_garde_fous).
+# 3. temps_ecran_portail_etat : `inactivite` = states('input_number.temps_ecran_inactivite_min') pour les 3 appareils
+#    (avant : 0 pour les iPhones), voir plus bas.
+# 4. Dashboard : section « Arrêt sur inactivité » de la vue Réglages, voir dashboard-controle-parental.yaml.
+
+- id: temps_ecran_garde_fous
+  alias: "Temps d'écran : arrêt des sessions sur inactivité"
+  description: >-
+    Chaque minute pendant une session : lit le trafic de l'appareil (états pf via pfSense) ;
+    s'il reste sous le seuil propre à l'appareil pendant « Arrêt après inactivité » minutes,
+    arrête la session comme le bouton Arrêter (mode réduit, temps restant conservé) et notifie Rudy.
+    iPad de Cyril + iPhones de Tristan et Elias (depuis le 2026-12-16). Sur les iPhones, un pic
+    isolé ne remet pas le compteur à zéro (il faut 2 minutes actives d'affilée, ou une minute forte :
+    4 × le seuil ou 10 nouvelles connexions ; la somme des octets peut baisser quand des connexions
+    se ferment, d'où ce second signal), et l'inactivité
+    n'est comptée que si l'iPhone a donné un signe de vie sur le Wi-Fi (trafic ou nouvelle connexion)
+    dans les 5 dernières minutes : en 4G/5G, pas d'arrêt. Minute non comptée si pfSense ne répond pas.
+    Voir RtxTools docs/network/mdm-local.md.
+  triggers:
+    - trigger: time_pattern
+      minutes: /1
+      seconds: 30
+      id: minute
+    - trigger: state
+      entity_id:
+        - input_boolean.temps_ecran_ipad_cyril_session
+        - input_boolean.temps_ecran_iphone_tristan_session
+        - input_boolean.temps_ecran_iphone_elias_session
+      to: "on"
+      id: debut
+  conditions:
+    - condition: state
+      entity_id: input_boolean.temps_ecran_actif
+      state: "on"
+  actions:
+    - repeat:
+        for_each:
+          - ipad_cyril
+          - iphone_tristan
+          - iphone_elias
+        sequence:
+          - variables:
+              p: "temps_ecran_{{ repeat.item }}"
+              capteur: "sensor.{{ repeat.item }}_trafic_pf"
+              capteur_vie: "sensor.{{ repeat.item }}_nouveaux_etats_pf"
+              iphone: "{{ repeat.item != 'ipad_cyril' }}"
+              seuil_entite: >-
+                {{ {'ipad_cyril': 'input_number.temps_ecran_seuil_activite_ko',
+                    'iphone_tristan': 'input_number.temps_ecran_seuil_activite_ko_tristan',
+                    'iphone_elias': 'input_number.temps_ecran_seuil_activite_ko_elias'}[repeat.item] }}
+              tolerance: "{{ {'ipad_cyril': 1}.get(repeat.item, 2) }}"
+              nom: "{{ {'ipad_cyril': 'Cyril', 'iphone_tristan': 'Tristan', 'iphone_elias': 'Elias'}.get(repeat.item, repeat.item) }}"
+          - choose:
+              - conditions:
+                  - condition: trigger
+                    id: debut
+                  - condition: template
+                    value_template: "{{ trigger.entity_id == 'input_boolean.' ~ p ~ '_session' }}"
+                sequence:
+                  - action: homeassistant.update_entity
+                    target:
+                      entity_id: "{{ capteur }}"
+                    continue_on_error: true
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.{{ p }}_trafic_prec"
+                    data:
+                      value: "{{ states(capteur) | int(0) }}"
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.{{ p }}_inactif_min"
+                    data:
+                      value: 0
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.{{ p }}_pics"
+                    data:
+                      value: 0
+                  - if:
+                      - condition: template
+                        value_template: "{{ iphone }}"
+                    then:
+                      - action: input_number.set_value
+                        target:
+                          entity_id: "input_number.{{ p }}_sans_signe_min"
+                        data:
+                          value: 0
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.{{ p }}_session_min"
+                    data:
+                      value: 0
+              - conditions:
+                  - condition: trigger
+                    id: minute
+                  - condition: template
+                    value_template: "{{ is_state('input_boolean.' ~ p ~ '_session', 'on') }}"
+                sequence:
+                  - action: homeassistant.update_entity
+                    target:
+                      entity_id: "{{ capteur }}"
+                    continue_on_error: true
+                  - variables:
+                      dispo: "{{ states(capteur) not in ['unknown', 'unavailable'] }}"
+                      courant: "{{ states(capteur) | int(0) }}"
+                      delta: "{{ [states(capteur) | int(0) - states('input_number.' ~ p ~ '_trafic_prec') | float(0) | int, 0] | max }}"
+                      seuil: "{{ states(seuil_entite) | float(20) * 1024 }}"
+                      duree: "{{ states('input_number.' ~ p ~ '_session_min') | float(0) | int + 1 }}"
+                      inactif_lim: "{{ states('input_number.temps_ecran_inactivite_min') | float(0) | int }}"
+                      inactif_av: "{{ states('input_number.' ~ p ~ '_inactif_min') | float(0) | int }}"
+                      pics_av: "{{ states('input_number.' ~ p ~ '_pics') | float(0) | int }}"
+                      sans_signe_av: "{{ states('input_number.' ~ p ~ '_sans_signe_min') | float(0) | int }}"
+                  - variables:
+                      nouveaux: "{{ states(capteur_vie) | int(0) if iphone else 0 }}"
+                  - variables:
+                      actif: "{{ delta >= seuil or nouveaux >= 10 }}"
+                      fort: "{{ delta >= 4 * seuil or nouveaux >= 10 }}"
+                      sans_signe: >-
+                        {{ sans_signe_av if not dispo else
+                           (0 if (delta > 0 or states(capteur_vie) | int(0) > 0) else sans_signe_av + 1) }}
+                  - variables:
+                      wifi: "{{ dispo and (not iphone or sans_signe <= 5) }}"
+                  - variables:
+                      pics: "{{ ((pics_av + 1) if actif else 0) if wifi else pics_av }}"
+                  - variables:
+                      inactif: "{{ (0 if dispo else inactif_av) if not wifi else ((inactif_av + 1) if not actif else (0 if (pics >= tolerance or fort) else inactif_av)) }}"
+                  - if:
+                      - condition: template
+                        value_template: "{{ dispo }}"
+                    then:
+                      - action: input_number.set_value
+                        target:
+                          entity_id: "input_number.{{ p }}_trafic_prec"
+                        data:
+                          value: "{{ courant }}"
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.{{ p }}_session_min"
+                    data:
+                      value: "{{ duree }}"
+                  - if:
+                      - condition: template
+                        value_template: "{{ iphone }}"
+                    then:
+                      - action: input_number.set_value
+                        target:
+                          entity_id: "input_number.{{ p }}_sans_signe_min"
+                        data:
+                          value: "{{ sans_signe | int }}"
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.{{ p }}_pics"
+                    data:
+                      value: "{{ pics }}"
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.{{ p }}_inactif_min"
+                    data:
+                      value: "{{ inactif | int }}"
+                  - choose:
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ inactif_lim > 0 and inactif | int >= inactif_lim }}"
+                        sequence:
+                          - action: script.temps_ecran_session
+                            data:
+                              appareil: "{{ repeat.item }}"
+                              demarrer: false
+                          - action: script.notifier_parents
+                            data:
+                              title: "⏹ Session arrêtée"
+                              message: "Session de {{ nom }} arrêtée (inactivité)"
+  mode: queued
+  max: 5
+
+# ---------------------------------------------------------------- automation temps_ecran_portail_etat (modification)
+# Dans rest_command.portail_etat, la donnée `inactivite` devient la même pour les 3 appareils :
+#   inactivite: "{{ states('input_number.temps_ecran_inactivite_min') | float(0) | int }}"
+# (la page « Mon temps » des iPhones affiche donc aussi la règle des 10 min).

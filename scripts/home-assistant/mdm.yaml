@@ -16,8 +16,8 @@
 #    mdm_evenements (webhook NanoMDM), temps_ecran_decompte, temps_ecran_minuit,
 #    temps_ecran_activation, temps_ecran_portail_basculer (webhook du portail), temps_ecran_portail_etat,
 #    temps_ecran_portail_demande (demande de temps, YAML dans temps-ecran-demande.yaml),
-#    temps_ecran_garde_fous (arrêt sur inactivité réseau).
-#    Le bloc rest: (trafic pf de l'iPad) va dans la liste rest: existante de configuration.yaml.
+#    temps_ecran_garde_fous (arrêt sur inactivité réseau, YAML dans temps-ecran-inactivite.yaml).
+#    Les blocs rest: (trafic pf de l'iPad et des iPhones) vont dans la liste rest: existante de configuration.yaml.
 #
 # 4. Notifications aux parents (2026-12-02, appliqué dans HA via l'API) : script.notifier_parents
 #    (YAML dans notifier-parents.yaml) envoie à l'iPhone de Rudy et au Samsung A54 de Céline. Les scripts
@@ -86,6 +86,47 @@ rest:
         value_template: "{{ value_json.data | map(attribute='bytes_total') | map('int', 0) | sum }}"
         json_attributes_path: "$"
         json_attributes: [code]
+  # Idem pour les iPhones de Tristan (.97) et d'Elias (.99), depuis le 2026-12-16.
+  # « nouveaux états pf » = connexions ouvertes depuis moins de 2 min. Avec la hausse du trafic, c'est le
+  # « signe de vie » sur le Wi-Fi : sans signe depuis 5 min (4G/5G, hors maison), l'automation ne compte plus
+  # l'inactivité (pfSense garde ~24 h les états figés d'un iPhone parti du Wi-Fi).
+  - resource: "https://pfsense.tixhon.be/api/v2/firewall/states?limit=0&source__startswith=192.168.10.97:"
+    authentication: basic
+    username: !secret pfsense_ha_user
+    password: !secret pfsense_ha_password
+    scan_interval: 300
+    timeout: 20
+    sensor:
+      - name: "iPhone Tristan trafic pf"
+        unique_id: pfsense_trafic_iphone_tristan
+        icon: mdi:lan-connect
+        unit_of_measurement: B
+        value_template: "{{ value_json.data | map(attribute='bytes_total') | map('int', 0) | sum }}"
+        json_attributes_path: "$"
+        json_attributes: [code]
+      - name: "iPhone Tristan nouveaux états pf"
+        unique_id: pfsense_nouveaux_etats_iphone_tristan
+        icon: mdi:lan-pending
+        value_template: "{{ value_json.data | selectattr('age', 'match', '^00:0[01]:') | list | length }}"
+  - resource: "https://pfsense.tixhon.be/api/v2/firewall/states?limit=0&source__startswith=192.168.10.99:"
+    authentication: basic
+    username: !secret pfsense_ha_user
+    password: !secret pfsense_ha_password
+    scan_interval: 300
+    timeout: 20
+    sensor:
+      - name: "iPhone Elias trafic pf"
+        unique_id: pfsense_trafic_iphone_elias
+        icon: mdi:lan-connect
+        unit_of_measurement: B
+        value_template: "{{ value_json.data | map(attribute='bytes_total') | map('int', 0) | sum }}"
+        json_attributes_path: "$"
+        json_attributes: [code]
+      - name: "iPhone Elias nouveaux états pf"
+        unique_id: pfsense_nouveaux_etats_iphone_elias
+        icon: mdi:lan-pending
+        value_template: "{{ value_json.data | selectattr('age', 'match', '^00:0[01]:') | list | length }}"
+
 
 input_boolean:
   mdm_ipad_cyril_verrouille:
@@ -137,6 +178,20 @@ input_number:
   temps_ecran_ipad_cyril_session_min: {name: "iPad Cyril : durée de la session", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-play}
   temps_ecran_ipad_cyril_inactif_min: {name: "iPad Cyril : minutes sans activité", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:sleep}
   temps_ecran_ipad_cyril_trafic_prec: {name: "iPad Cyril : trafic précédent", min: 0, max: 1000000000000, step: 1, unit_of_measurement: B, mode: box, icon: mdi:lan-connect}
+  temps_ecran_ipad_cyril_pics: {name: "iPad Cyril : minutes actives d'affilée", min: 0, max: 1440, step: 1, mode: box, icon: mdi:pulse}
+  # Seuils propres aux iPhones (bruit de fond plus élevé que l'iPad, mesuré le 2026-12-16)
+  temps_ecran_seuil_activite_ko_tristan: {name: "Seuil d'activité réseau : iPhone Tristan", min: 1, max: 10000, step: 1, unit_of_measurement: "Ko/min", mode: box, icon: mdi:speedometer-slow}
+  temps_ecran_seuil_activite_ko_elias: {name: "Seuil d'activité réseau : iPhone Elias", min: 1, max: 10000, step: 1, unit_of_measurement: "Ko/min", mode: box, icon: mdi:speedometer-slow}
+  temps_ecran_iphone_tristan_session_min: {name: "iPhone Tristan : durée de la session", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-play}
+  temps_ecran_iphone_tristan_inactif_min: {name: "iPhone Tristan : minutes sans activité", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:sleep}
+  temps_ecran_iphone_tristan_trafic_prec: {name: "iPhone Tristan : trafic précédent", min: 0, max: 1000000000000, step: 1, unit_of_measurement: B, mode: box, icon: mdi:lan-connect}
+  temps_ecran_iphone_tristan_pics: {name: "iPhone Tristan : minutes actives d'affilée", min: 0, max: 1440, step: 1, mode: box, icon: mdi:pulse}
+  temps_ecran_iphone_tristan_sans_signe_min: {name: "iPhone Tristan : minutes sans signe de vie (Wi-Fi)", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:wifi-off}
+  temps_ecran_iphone_elias_session_min: {name: "iPhone Elias : durée de la session", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:timer-play}
+  temps_ecran_iphone_elias_inactif_min: {name: "iPhone Elias : minutes sans activité", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:sleep}
+  temps_ecran_iphone_elias_trafic_prec: {name: "iPhone Elias : trafic précédent", min: 0, max: 1000000000000, step: 1, unit_of_measurement: B, mode: box, icon: mdi:lan-connect}
+  temps_ecran_iphone_elias_pics: {name: "iPhone Elias : minutes actives d'affilée", min: 0, max: 1440, step: 1, mode: box, icon: mdi:pulse}
+  temps_ecran_iphone_elias_sans_signe_min: {name: "iPhone Elias : minutes sans signe de vie (Wi-Fi)", min: 0, max: 1440, step: 1, unit_of_measurement: min, mode: box, icon: mdi:wifi-off}
   # Quotas communs à tous les enfants (minutes). Le week-end est un seul pot samedi + dimanche.
   temps_ecran_quota_lundi: {name: "Quota lundi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}
   temps_ecran_quota_mardi: {name: "Quota mardi", min: 0, max: 600, step: 15, unit_of_measurement: min, mode: box, icon: mdi:calendar-clock}

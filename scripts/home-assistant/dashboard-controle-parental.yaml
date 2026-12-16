@@ -7,7 +7,7 @@
 #   autres   : Apple TV et Switch (minuteurs réseau, pas de MDM)
 #   pauses   : pause familiale (durées, prolonger, terminer), appareils concernés, pauses automatiques
 #   semaine  : résumé hebdo (temps-ecran-stats.yaml) ; la notification du dimanche ouvre cette vue
-#   reglages : mode sessions, quotas par jour, arrêt sur inactivité (iPad), durée « − autre »
+#   reglages : mode sessions, quotas par jour, arrêt sur inactivité (iPad + iPhones), durée « − autre »
 # Couleur d'accent fixe par enfant : Cyril violet, Tristan bleu, Elias sarcelle ; orange = demandes et pauses ; gris-bleu = TV/Switch.
 # Installation : config complète du dashboard (lovelace/config/save, url_path controle-parental), pas une vue à coller.
 # ⚠️ Ne pas utiliser hass/scripts/dashboard/build_dashboard.py ni push_dashboard.mjs (ils ignorent ce dashboard).
@@ -1884,7 +1884,7 @@ views:
       heading_style: subtitle
       icon: mdi:sleep
     - type: markdown
-      content: iPad de Cyril seulement. 0 = désactivé.
+      content: 'Arrête la session d''un enfant quand son appareil reste posé sans utiliser Internet. Surveille l''iPad de Cyril et les iPhones de Tristan et Elias (Wi-Fi de la maison seulement : en 4G/5G, aucun arrêt). 0 = jamais.'
       card_mod:
         style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
     - type: entities
@@ -1892,9 +1892,13 @@ views:
       state_color: true
       entities:
       - entity: input_number.temps_ecran_inactivite_min
-        name: Arrêt après inactivité (min)
+        name: Arrêter la session après X min sans utilisation (0 = jamais)
       - entity: input_number.temps_ecran_seuil_activite_ko
-        name: Seuil d'activité réseau (Ko/min)
+        name: 'Posé sous X Ko/min : iPad de Cyril'
+      - entity: input_number.temps_ecran_seuil_activite_ko_tristan
+        name: 'Posé sous X Ko/min : iPhone de Tristan'
+      - entity: input_number.temps_ecran_seuil_activite_ko_elias
+        name: 'Posé sous X Ko/min : iPhone d''Elias'
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
     - type: heading
@@ -1902,7 +1906,7 @@ views:
       heading_style: subtitle
       icon: mdi:controller
     - type: markdown
-      content: Durée de la puce « − autre » sur la page de chaque enfant.
+      content: 'Bouton « − autre » de la page de chaque enfant : retire du temps d''écran joué sur un autre appareil (Switch, TV…).'
       card_mod:
         style: 'ha-card { box-shadow: none; background: none; border: none; } ha-card { color: var(--secondary-text-color); font-size: 13px; }'
     - type: entities
@@ -1910,7 +1914,7 @@ views:
       state_color: true
       entities:
       - entity: input_number.temps_ecran_retirer_autre
-        name: Autre durée à retirer (min)
+        name: Temps retiré par « − autre » (min)
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.05); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
   visible:
