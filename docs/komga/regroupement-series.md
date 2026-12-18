@@ -61,3 +61,12 @@ Sur TischNAS3, `/volume1/docker/_Configs/Komga/regroupement-20261218/` contient 
 ## Ajouter des BD ensuite
 
 Mettre tous les albums d'une série directement dans le dossier de la série : chaque sous-dossier redevient une série.
+
+## Reste à faire : Star Wars et Watchmen (non appliqué)
+
+[plan-starwars-watchmen.csv](plan-starwars-watchmen.csv), à blanc : 367 fichiers, aucune collision.
+
+- Les deux packs deviennent `Star Wars (Comics)` et `Star Wars (Romans)`, avec l'ère en préfixe des fichiers.
+- Les 5 sous-dossiers de Watchmen rejoignent la série `Watchmen`.
+
+Les anciennes séries (347) sont encore dans la corbeille Komga et peuvent apparaître dans Panels.
