@@ -27,7 +27,7 @@
 #
 # Appareils concernés : liste de cases à cocher (input_boolean.pause_familiale_inclure_<appareil>), affichée sur la
 # carte « Pause familiale » du dashboard. Par défaut cochés : iPad de Cyril, iPhone de Tristan, iPhone d'Elias ;
-# décochés : Switch, Apple TV. Après création des helpers, les trois premiers sont à passer à « on » une fois
+# décochés : Switch 1, Switch 2 (ajoutée le 2026-12-18), Apple TV. Après création des helpers, les trois premiers sont à passer à « on » une fois
 # (pas de `initial:` : il écraserait le choix de Rudy à chaque redémarrage de HA). Le choix est mémorisé.
 # Les appareils MDM (mode réduit) sont dans `mdm_tous`, les autres (Internet coupé) dans `internet_tous`.
 # L'iPhone d'Elias est passé au MDM le 2026-12-06 (déplacé dans `mdm_tous`, session ajoutée à pause_familiale_garde).
@@ -48,7 +48,10 @@ input_boolean:
     name: "Pause : iPhone d'Elias"
     icon: mdi:cellphone
   pause_familiale_inclure_switch:
-    name: "Pause : Switch"
+    name: "Pause : Switch 1"
+    icon: mdi:nintendo-switch
+  pause_familiale_inclure_switch_2:
+    name: "Pause : Switch 2"
     icon: mdi:nintendo-switch
   pause_familiale_inclure_apple_tv:
     name: "Pause : Apple TV"
@@ -115,7 +118,8 @@ pause_familiale:
       iphone_tristan: {prenom: Tristan}
       iphone_elias: {prenom: Elias}
     internet_tous:
-      switch: {nom: "Switch", ip: 192.168.10.92}
+      switch: {nom: "Switch 1", ip: 192.168.10.92}
+      switch_2: {nom: "Switch 2", ip: 192.168.10.91}
       apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     # Appareils cochés dans la liste
     mdm: >-
@@ -245,7 +249,8 @@ pause_familiale_fin:
     # Tous les appareils (pour les noms et IP) : seul l'état enregistré au début de la pause décide de ce qui est rétabli,
     # même si la liste cochée a changé depuis
     internet:
-      switch: {nom: "Switch", ip: 192.168.10.92}
+      switch: {nom: "Switch 1", ip: 192.168.10.92}
+      switch_2: {nom: "Switch 2", ip: 192.168.10.91}
       apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
     motif_txt: >-
