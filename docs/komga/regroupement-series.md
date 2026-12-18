@@ -1,6 +1,6 @@
 # Komga — regroupement des séries
 
-État au 2026-12-18. **Rien n'a été déplacé ni modifié** : ceci est un diagnostic et un plan à blanc.
+État au 2026-12-18 : **regroupement appliqué** (tous les lots, accord de Rudy). Les sections « Cause » et « Plan » décrivent la situation avant application.
 
 ## Installation
 
@@ -17,7 +17,7 @@ Pour Komga, chaque dossier qui contient des livres est une série. Aucun réglag
 
 `_Quarantaine` est dans la bibliothèque et non exclu : 48 séries affichées sont des doublons mis de côté.
 
-## Plan à blanc
+## Plan
 
 [plan-regroupement.csv](plan-regroupement.csv), produit par `scripts/bdz/plan_series.py`. Hors quarantaine : **1020 → 821 séries** avec tous les lots, 9582 fichiers déplacés ou renommés (images et fichiers texte compris).
 
@@ -39,15 +39,34 @@ Hors plan :
 - Les deux packs Star Wars (comics et romans) ont les mêmes sous-dossiers `01 - Pré-République`…, d'où les doublons à l'écran. Option : renommer ces séries dans Komga (titre verrouillé, sans déplacer), ou sortir les romans de la bibliothèque.
 - `Albums de films` (Astérix) et `Albums-Films` (Tintin) sont deux contenus distincts.
 
-## Impact
+## Résultat
 
-- 55 des 174 progressions de lecture portent sur des fichiers déplacés ; tous ont un hash, Komga devrait les retrouver.
-- La liste de lecture « Les mondes d'Aldebaran » est à vérifier après le scan.
-- Les favoris Panels qui pointent vers un dossier renommé (ex. `Spirou et Fantasio (CD1)`) seront à recréer.
-- Grimmory rescannera les fichiers déplacés.
+- 9582 fichiers déplacés ou renommés, sans écrasement ([journal](journal-20261218.csv)).
+- 821 séries, 7361 livres ; `Alix` = une série de 37 livres.
+- 166 des 174 progressions de lecture conservées ; les 8 autres portaient sur des copies de `_Quarantaine`, désormais exclue.
+- Komga v1.24.1. Médias en erreur : 61, comme avant.
+- Dossiers vidés : supprimés s'ils étaient vides ; ceux qui ne contenaient que des caches sont dans `_Quarantaine/regroupement-20261218-dossiers-vides`.
+- Corbeille Komga vidée ensuite (voir plus bas).
+- Favoris Panels vers d'anciens dossiers à recréer.
 
-## Exécution (après accord)
+## Revenir en arrière
 
-1. Ajouter `_Quarantaine` aux exclusions de la bibliothèque (réversible, aucun fichier touché).
-2. Copier la base Komga, puis déplacer les fichiers des lots retenus avec un journal d'annulation, sans suppression ni écrasement (script d'application à écrire).
-3. Lancer un scan, vérifier les progressions, puis seulement ensuite vider la corbeille Komga.
+Sur TischNAS3, `/volume1/docker/_Configs/Komga/regroupement-20261218/` contient la copie de la base (`db-backup/`), le plan, le journal et `apply_series.py`.
+
+1. `docker stop Komga`
+2. `apply_series.py --undo <BDZ> journal.csv` (dans un conteneur avec Python, BDZ et ce dossier montés, `PYTHONUTF8=1`)
+3. Restaurer `database.sqlite` et `tasks.sqlite` depuis `db-backup/`, en retirant les fichiers `-wal` et `-shm` actuels.
+4. `docker start Komga`
+
+## Ajouter des BD ensuite
+
+Mettre tous les albums d'une série directement dans le dossier de la série : chaque sous-dossier redevient une série.
+
+## Star Wars et Watchmen (appliqué le 2026-12-18)
+
+[Plan](plan-starwars-watchmen.csv) et [journal](journal-starwars-watchmen.csv) : 367 fichiers, aucune collision.
+
+- `Star Wars (Comics)` (131 livres) et `Star Wars (Romans)` (228), l'ère en préfixe des fichiers ; `Watchmen` (14).
+- Après scan : **799 séries**, 7361 livres, corbeille vide, 166 progressions de lecture (les 8 de `_Quarantaine` sont parties avec la corbeille).
+- Retour arrière : annuler d'abord `journal-sw.csv` puis `journal.csv` ; la base d'avant cette étape est dans `db-backup-2/`.
+- `_Comics/Star Wars` (collection « Star Wars Comics Complete ») garde ses sous-séries : ce sont des titres distincts.
