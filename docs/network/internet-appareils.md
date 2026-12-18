@@ -9,8 +9,9 @@ Les appareils coupés gardent l'accès au LAN (AirPlay, HomeKit, médias locaux)
 | Appareil | Utilisateur | IP (réservation DHCP) | MAC | Interrupteur HA |
 |---|---|---|---|---|
 | Apple TV 4K | salon | 192.168.10.93 | f0:b3:ec:25:6d:2e | `switch.internet_apple_tv` |
-| Nintendo Switch (Switch 1) | | 192.168.10.92 | 5c:0c:e6:28:2c:18 | `switch.internet_switch` |
-| Nintendo Switch 2 | | 192.168.10.91 (à réserver) | à relever | `switch.internet_switch_2` |
+| Nintendo Switch (Switch 1) | | 192.168.10.92 | 5c:0c:e6:28:2c:18 (à remplacer par sa MAC Wi-Fi, voir Switch 2) | `switch.internet_switch` |
+| Nintendo Switch 2 (câble, dock) | | 192.168.10.91 (à réserver) | 4c:30:6a:ce:c9:f6 | `switch.internet_switch_2` |
+| Nintendo Switch 2 (Wi-Fi) | | 192.168.10.89 (à réserver) | 4c:30:6a:bf:73:8e | `switch.internet_switch_2` |
 | iPad 5th gen | Cyril | 192.168.10.96 | ae:33:8b:ad:c5:93 (privée, « Fixe ») | `switch.internet_ipad_cyril` |
 | iPhone Xs | Tristan | 192.168.10.97 | f0:99:b6:3e:48:00 (matérielle, adresse privée désactivée) | `switch.internet_iphone_tristan` |
 | iPhone 14 Pro | Elias | 192.168.10.99 | de:f0:14:39:bf:cd (privée, « Fixe ») | `switch.internet_iphone_elias` |
@@ -44,7 +45,7 @@ Dashboard HA (Accueil) → switch.internet_<appareil>   (helpers template, cré�
 - **Accueil → Actions rapides → « Apple TV »** : bascule Internet de l'Apple TV.
 - **Accueil → tuile « Contrôle parental »** : résumé (vert/violet = Internet OK partout, rouge = au moins un appareil coupé). Toucher ouvre la vue.
 - **Dashboard dédié `/controle-parental`** (depuis le 2026-12-12, remplace la vue `/lovelace/controle-parental` du 2026-11-28) : pages Aperçu (« Tout couper », « Tout rétablir », une tuile par appareil), une page par enfant, TV et Switch, Pauses, Semaine, Réglages (mode sessions, quotas). Puce « Couper / Rétablir Internet » (avec confirmation) ; minuteurs 30 min / 1 h / 2 h pour les appareils sans MDM (Apple TV, Switch). Les iPad et iPhones des enfants sont pilotés par sessions (voir [[network/mdm-local]]). YAML : [scripts/home-assistant/dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml).
-- « Tout couper » / « Tout rétablir » appellent directement `script.internet_appareil` avec les 6 IP (Switch 2 ajoutée le 2026-12-18) : un seul PATCH + apply pour tous (~17 s pour couper, ~1 s pour rétablir). Les tuiles, elles, passent par les switches, un appareil à la fois.
+- « Tout couper » / « Tout rétablir » appellent directement `script.internet_appareil` avec les 7 IP (Switch 2 ajoutée le 2026-12-18, avec ses 2 IP) : un seul PATCH + apply pour tous (~17 s pour couper, ~1 s pour rétablir). Les tuiles, elles, passent par les switches, un appareil à la fois.
 - Pourquoi pas des appels en parallèle : le PATCH remplace toute la liste de l'alias. Deux scripts lancés en même temps liraient la même liste de départ et le second écraserait le premier. D'où le mode `queued` et le passage groupé pour « Tout ».
 
 ## Minuteurs des enfants
@@ -74,12 +75,14 @@ Une Nintendo Switch 2 rejoint la Switch 1. Elle est gérée exactement comme ell
 
 Mise en place (le YAML du dépôt ne couvre que le dashboard et la pause familiale) :
 
-1. **pfSense** : réservation DHCP `192.168.10.91` pour la MAC de la Switch 2 (Paramètres de la console → Internet → Adresse MAC). Rien à faire côté alias ni règle : `INTERNET_BLOQUE` est géré par HA.
+La Switch 2 sert en câble (dock sur la TV) **et** en Wi-Fi (mode portable) : une MAC par interface, donc **deux IP** réservées, toujours coupées et rétablies ensemble (`script.internet_appareil` accepte « a,b »). La Switch 1, elle, ne sera plus qu'en Wi-Fi : la réservation `.92` (MAC `5c:0c:e6:28:2c:18`, relevée quand elle était en câble) est à repasser sur sa MAC Wi-Fi, sinon elle prend une IP dynamique et échappe à la coupure.
+
+1. **pfSense** : réservations DHCP `192.168.10.91` → `4c:30:6a:ce:c9:f6` (câble) et `192.168.10.89` → `4c:30:6a:bf:73:8e` (Wi-Fi) ; `.92` → MAC Wi-Fi de la Switch 1. Supprimer les anciens baux (`.205`, `.216`). Rien à faire côté alias ni règle : `INTERNET_BLOQUE` est géré par HA.
 2. **HA, helpers (UI)** :
-   - template switch `switch.internet_switch_2` « Internet Switch 2 », copie de `switch.internet_switch` avec l'IP `.91` ;
+   - template switch `switch.internet_switch_2` « Internet Switch 2 », copie de `switch.internet_switch` avec `ip: 192.168.10.91,192.168.10.89` ; état on seulement si **aucune** des deux IP n'est dans `address` ;
    - `timer.temps_ecran_switch_2` (`restore: true`) ;
    - `input_boolean.pause_familiale_inclure_switch_2` (bloc `input_boolean` de [pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml), laissé à off).
-3. **HA, scripts et automations (UI)** : vérifier que `script.minuteur_appareil` accepte `appareil: switch_2` (si l'IP est tirée d'une table, y ajouter `switch_2: 192.168.10.91`), et ajouter `timer.temps_ecran_switch_2` / `switch.internet_switch_2` aux déclencheurs de `enfants_temps_ecoule` et `enfants_coupure_manuelle`.
+3. **HA, scripts et automations (UI)** : vérifier que `script.minuteur_appareil` accepte `appareil: switch_2` (si l'IP est tirée d'une table, y ajouter `switch_2: "192.168.10.91,192.168.10.89"`), et ajouter `timer.temps_ecran_switch_2` / `switch.internet_switch_2` aux déclencheurs de `enfants_temps_ecoule` et `enfants_coupure_manuelle`.
 4. **Scripts `pause_familiale` et `pause_familiale_fin`** : recopier depuis [pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml) (entrée `switch_2` dans `internet_tous` / `internet`).
 5. **Dashboard** : recharger [dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml) (tuile Aperçu, section « Switch 2 » de la page TV et Switch, case dans la pause, IP dans « Tout couper »).
 6. **TV** : si la Switch 2 est sur la TV LG du salon, dupliquer `switch_coupure_tv` pour `switch.internet_switch_2` (et activer la synchro d'alimentation HDMI-CEC sur la console).

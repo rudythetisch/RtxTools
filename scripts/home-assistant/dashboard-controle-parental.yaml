@@ -312,7 +312,7 @@ views:
             confirmation:
               text: Couper Internet sur tous les appareils ?
             data:
-              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92,192.168.10.91
+              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92,192.168.10.91,192.168.10.89
               bloquer: true
         - type: template
           icon: mdi:wifi
@@ -324,7 +324,7 @@ views:
             confirmation:
               text: Rétablir Internet sur tous les appareils ?
             data:
-              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92,192.168.10.91
+              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92,192.168.10.91,192.168.10.89
               bloquer: false
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'

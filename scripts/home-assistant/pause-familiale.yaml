@@ -119,7 +119,7 @@ pause_familiale:
       iphone_elias: {prenom: Elias}
     internet_tous:
       switch: {nom: "Switch 1", ip: 192.168.10.92}
-      switch_2: {nom: "Switch 2", ip: 192.168.10.91}
+      switch_2: {nom: "Switch 2", ip: "192.168.10.91,192.168.10.89"}  # câble, Wi-Fi
       apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     # Appareils cochés dans la liste
     mdm: >-
@@ -250,7 +250,7 @@ pause_familiale_fin:
     # même si la liste cochée a changé depuis
     internet:
       switch: {nom: "Switch 1", ip: 192.168.10.92}
-      switch_2: {nom: "Switch 2", ip: 192.168.10.91}
+      switch_2: {nom: "Switch 2", ip: "192.168.10.91,192.168.10.89"}  # câble, Wi-Fi
       apple_tv: {nom: "Apple TV", ip: 192.168.10.93}
     etat: "{{ states('input_text.pause_familiale_etat') | from_json(default={}) }}"
     motif_txt: >-
