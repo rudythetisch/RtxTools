@@ -66,3 +66,11 @@ Pour UniFi : de quoi alimenter 3 bornes (U7 Lite ~13 W, U6+ < 10 W). Étant non 
 | Chambre de Tristan | 2 | libres |
 
 Les prises libres des chambres permettront de câbler une borne UniFi ou un appareil fixe sans passer par le CPL.
+
+## Incident : ports 2 et 3 du patch panel HS (2026-12-18)
+
+Les ports **2 et 3 du patch panel**, reliés aux ports **2 et 3 du switch**, ne fonctionnent plus. Ce sont 2 des 6 prises murales du salon.
+
+- Constaté le 2026-12-18. **Cause non diagnostiquée** : câble de brassage, câblage/prise murale, port du patch panel ou port du switch.
+- Au relevé du 2026-10-19, les ports 2 et 3 du switch étaient déjà éteints (aucun appareil branché à ce moment-là), donc on ne sait pas s'ils marchaient avant.
+- Pistes pour diagnostiquer : tester un autre câble de brassage, brancher un appareil connu directement sur le port 2/3 du switch (sans patch panel), puis utiliser le diagnostic de câble du switch (voir plus haut).
