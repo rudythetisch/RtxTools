@@ -71,6 +71,7 @@ Relevé via l'API le 2026-10-13.
 ### DNS dynamique
 
 - `tischhome.duckdns.org`, mis à jour à chaque changement d'IP WAN. Utilisé comme adresse du serveur dans les configs des clients WireGuard.
+- Sur pfSense, seule l'entrée « Custom » est active ; l'entrée « DNS-O-Matic for duckdns » est désactivée (grisée) et n'est pas à reprendre.
 - OPNsense : plugin `os-ddclient`, service DuckDNS, token DuckDNS (aujourd'hui dans l'entrée « Custom » de pfSense : Services → Dynamic DNS).
 
 ### DHCP (LAN)
@@ -174,7 +175,7 @@ Câble du modem → NIPoGi (`enp1s0`, `vmbr0`), `qm start 115`, éteindre et ral
 
 Le Topton est commandé. Ajouts au plan, à faire pendant la préparation :
 
-- **Réservation DHCP** : imprimante Samsung SCX-3400, `192.168.10.249` (MAC à relever), 35e réservation. Voir [[proxmox/README]] pour le contexte, et la note imprimante de la mémoire.
+- **Réservation DHCP** : imprimante Pantum BM2300AW, `192.168.10.249`, MAC `14:0a:02:58:a4:5f`, 35e réservation. La Samsung SCX-3400 est décommissionnée.
 - **Limiteurs FQ_CODEL** (bufferbloat constaté le 2026-11-01, upload réel ~15 Mb/s) : Pare-feu → Traffic Shaper, un pipe download et un pipe upload réglés à ~90 % du débit mesuré (upload ~14 Mb/s), une file FQ_CODEL par pipe, et deux règles de shaper (LAN → WAN sortant, WAN → LAN entrant). Retester ensuite avec un test de bufferbloat et Rocket League.
 - **UPnP / NAT** pour la Nintendo Switch (`.92`) : décider si on active `os-upnp` (non par défaut) ou une règle de NAT fixe.
 - **Wi-Fi invité des Deco** : le DHCP LAN distribue `192.168.10.1` et Dnsmasq relaie vers AdGuard (déjà dans l'inventaire ci-dessus). À tester dès la bascule, comme le réseau IoT des Deco (non testé).
