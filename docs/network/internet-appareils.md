@@ -1,4 +1,4 @@
-# Coupure Internet par appareil (Apple TV, Switch, iPad, iPhones)
+# Coupure Internet par appareil (Apple TV, Switch 1 et 2, iPad, iPhones)
 
 On coupe Internet appareil par appareil au niveau de pfSense, depuis des interrupteurs Home Assistant. tvOS n'a pas de contrôle du temps d'écran, d'où le besoin pour l'Apple TV. Mis en place le 2026-10-09 pour l'Apple TV, puis étendu le 2026-10-10 aux appareils des enfants.
 
@@ -9,7 +9,9 @@ Les appareils coupés gardent l'accès au LAN (AirPlay, HomeKit, médias locaux)
 | Appareil | Utilisateur | IP (réservation DHCP) | MAC | Interrupteur HA |
 |---|---|---|---|---|
 | Apple TV 4K | salon | 192.168.10.93 | f0:b3:ec:25:6d:2e | `switch.internet_apple_tv` |
-| Nintendo Switch | | 192.168.10.92 | 5c:0c:e6:28:2c:18 | `switch.internet_switch` |
+| Nintendo Switch (Switch 1) | | 192.168.10.92 | 5c:0c:e6:28:2c:18 (Wi-Fi, vérifiée le 2026-12-18) | `switch.internet_switch` |
+| Nintendo Switch 2 (câble, dock) | | 192.168.10.91 (à réserver) | 4c:30:6a:ce:c9:f6 | `switch.internet_switch_2` |
+| Nintendo Switch 2 (Wi-Fi) | | 192.168.10.89 (à réserver) | 4c:30:6a:bf:73:8e | `switch.internet_switch_2` |
 | iPad 5th gen | Cyril | 192.168.10.96 | ae:33:8b:ad:c5:93 (privée, « Fixe ») | `switch.internet_ipad_cyril` |
 | iPhone Xs | Tristan | 192.168.10.97 | f0:99:b6:3e:48:00 (matérielle, adresse privée désactivée) | `switch.internet_iphone_tristan` |
 | iPhone 14 Pro | Elias | 192.168.10.99 | de:f0:14:39:bf:cd (privée, « Fixe ») | `switch.internet_iphone_elias` |
@@ -43,12 +45,12 @@ Dashboard HA (Accueil) → switch.internet_<appareil>   (helpers template, cré�
 - **Accueil → Actions rapides → « Apple TV »** : bascule Internet de l'Apple TV.
 - **Accueil → tuile « Contrôle parental »** : résumé (vert/violet = Internet OK partout, rouge = au moins un appareil coupé). Toucher ouvre la vue.
 - **Dashboard dédié `/controle-parental`** (depuis le 2026-12-12, remplace la vue `/lovelace/controle-parental` du 2026-11-28) : pages Aperçu (« Tout couper », « Tout rétablir », une tuile par appareil), une page par enfant, TV et Switch, Pauses, Semaine, Réglages (mode sessions, quotas). Puce « Couper / Rétablir Internet » (avec confirmation) ; minuteurs 30 min / 1 h / 2 h pour les appareils sans MDM (Apple TV, Switch). Les iPad et iPhones des enfants sont pilotés par sessions (voir [[network/mdm-local]]). YAML : [scripts/home-assistant/dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml).
-- « Tout couper » / « Tout rétablir » appellent directement `script.internet_appareil` avec les 5 IP : un seul PATCH + apply pour tous (~17 s pour couper, ~1 s pour rétablir). Les tuiles, elles, passent par les switches, un appareil à la fois.
+- « Tout couper » / « Tout rétablir » appellent directement `script.internet_appareil` avec les 7 IP (Switch 2 ajoutée le 2026-12-18, avec ses 2 IP) : un seul PATCH + apply pour tous (~17 s pour couper, ~1 s pour rétablir). Les tuiles, elles, passent par les switches, un appareil à la fois.
 - Pourquoi pas des appels en parallèle : le PATCH remplace toute la liste de l'alias. Deux scripts lancés en même temps liraient la même liste de départ et le second écraserait le premier. D'où le mode `queued` et le passage groupé pour « Tout ».
 
 ## Minuteurs des enfants
 
-- `timer.temps_ecran_<appareil>` pour `iphone_elias`, `iphone_tristan`, `ipad_cyril`, `switch` (`restore: true`).
+- `timer.temps_ecran_<appareil>` pour `iphone_elias`, `iphone_tristan`, `ipad_cyril`, `switch`, `switch_2` (`restore: true`).
 - `script.minuteur_appareil` (champs `appareil`, `minutes`) : ouvre Internet si c'est coupé, puis lance le minuteur de l'appareil.
 - Automation `enfants_temps_ecoule` : à la fin d'un minuteur, coupe l'appareil et notifie l'iPhone de Rudy, plus l'iPad de Cyril quand c'est lui.
 - Automation `enfants_avertissement_5min` : « Plus que 5 minutes ! » sur les appareils qui ont l'app HA. Pour l'instant seul l'iPad de Cyril l'a (`notify.mobile_app_ipad_gen_5`). Pour les iPhones, il faudrait y installer l'app HA, puis ajouter un trigger et une cible dans l'automation.
@@ -66,6 +68,34 @@ Mêmes boutons que les autres appareils, dans la vue « Contrôle parental ». L
 
 - Automation `appletv_coupure_veille` (ajoutée le 2026-11-05) : 15 s après le passage de `switch.internet_apple_tv` de on à off (minuteur fini, « Couper » ou « Tout couper »), appelle `media_player.turn_off` sur `media_player.salon_2` pour mettre l'Apple TV en veille. L'intégration Apple TV passe par le LAN, donc elle marche Internet coupé. Les 15 s laissent le temps de voir l'alerte. Créée via l'API HA ; **pas encore testée** (à faire quand la TV est libre). Elle ne bloque pas la remise en marche à la télécommande, seulement Internet reste coupé.
 - Automation `switch_coupure_tv` (2026-11-05) : même logique pour la Switch, 15 s après la coupure de `switch.internet_switch`, éteint la TV LG (`media_player.lg_webos_tv_oled65c11lb`). La Switch n'a pas d'API : elle ne s'éteint que par CEC (réglage « Synchroniser avec l'alimentation de la TV », en dock). **Pas encore testée.**
+
+## Switch 2 (2026-12-18)
+
+Une Nintendo Switch 2 rejoint la Switch 1. Elle est gérée exactement comme elle : appareil sans MDM, coupure Internet pfSense, minuteurs 30 min / 1 h / 2 h, case dans la pause familiale (décochée par défaut), incluse dans « Tout couper » / « Tout rétablir ». Dans HA, l'ancienne s'affiche désormais « Switch 1 » ; ses entités gardent leur nom (`switch.internet_switch`, `timer.temps_ecran_switch`).
+
+Mise en place (le YAML du dépôt ne couvre que le dashboard et la pause familiale) :
+
+La Switch 2 sert en câble (dock sur la TV) **et** en Wi-Fi (mode portable) : une MAC par interface, donc **deux IP** réservées, toujours coupées et rétablies ensemble (`script.internet_appareil` accepte « a,b »). La Switch 1 ne sert plus qu'en Wi-Fi : sa réservation `.92` est déjà sur sa MAC Wi-Fi (`5c:0c:e6:28:2c:18`, vérifiée sur la console le 2026-12-18), rien à changer.
+
+1. **pfSense** : réservations DHCP `192.168.10.91` → `4c:30:6a:ce:c9:f6` (câble) et `192.168.10.89` → `4c:30:6a:bf:73:8e` (Wi-Fi). Supprimer les anciens baux (`.205`, `.216`). Rien à faire côté alias ni règle : `INTERNET_BLOQUE` est géré par HA.
+2. **HA, helpers (UI)** :
+   - template switch `switch.internet_switch_2` « Internet Switch 2 », copie de `switch.internet_switch` avec `ip: 192.168.10.91,192.168.10.89` ; état on seulement si **aucune** des deux IP n'est dans `address` ;
+   - `timer.temps_ecran_switch_2` (`restore: true`) ;
+   - `input_boolean.pause_familiale_inclure_switch_2` (bloc `input_boolean` de [pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml), laissé à off).
+3. **HA, scripts et automations (UI)** : vérifier que `script.minuteur_appareil` accepte `appareil: switch_2` (si l'IP est tirée d'une table, y ajouter `switch_2: "192.168.10.91,192.168.10.89"`), et ajouter `timer.temps_ecran_switch_2` / `switch.internet_switch_2` aux déclencheurs de `enfants_temps_ecoule` et `enfants_coupure_manuelle`.
+4. **Scripts `pause_familiale` et `pause_familiale_fin`** : recopier depuis [pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml) (entrée `switch_2` dans `internet_tous` / `internet`).
+5. **Dashboard** : recharger [dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml) (tuile Aperçu, section « Switch 2 » de la page TV et Switch, case dans la pause, IP dans « Tout couper »).
+6. **TV** : la Switch 2 est sur la TV LG C1 du salon (confirmé le 2026-12-18), comme la Switch 1 : ajouter `switch.internet_switch_2` comme déclencheur de `switch_coupure_tv` (coupure → TV éteinte 15 s plus tard), et activer la synchro d'alimentation HDMI-CEC sur la console.
+
+**Mise en place faite le 2026-12-18** (sauvegarde avant changement : `hass/backups/switch2-20261218/`) :
+- pfSense : réservations `.91` (câble) et `.89` (Wi-Fi) créées avec le compte API `claude`, puis apply DHCP. Les deux IP étaient libres : hors plage dynamique (`.200`–`.250`), aucune réservation, absentes de la table ARP, sans réponse au ping.
+- Anciens baux **non supprimés** : il faut `rtixhon` via `diagnostics/command_prompt` (le compte `claude` a 403 sur les baux), pas fait sans l'accord de Rudy. Tant que la console n'a pas renouvelé son bail (dock débranché puis rebranché, console redémarrée ou Wi-Fi coupé puis rallumé), elle garde `.205` (câble) / `.216` (Wi-Fi), et couper la Switch 2 n'a aucun effet réel.
+- HA : `switch.internet_switch_2` (helper template, config entry « Internet Switch 2 »), `timer.temps_ecran_switch_2`, `input_boolean.pause_familiale_inclure_switch_2` (dans `/config/configuration.yaml`, à off). Option « Switch 2 » ajoutée au sélecteur de `script.minuteur_appareil` : il construit `switch.internet_<appareil>` / `timer.temps_ecran_<appareil>`, il n'y a pas de table d'IP.
+- Switch 1 renommée sans toucher aux entity_id : nom d'entité « Internet Switch 1 » (le préfixe « Internet » est retiré dans la notification de `enfants_temps_ecoule`), timer « Temps écran Switch 1 », case « Pause : Switch 1 ». Automation `switch_coupure_tv` renommée « Switch 1 / 2 : Internet coupé → extinction TV LG ».
+- Test : couper puis rétablir `switch.internet_switch_2` → `.91` et `.89` entrent puis sortent de `INTERNET_BLOQUE` (alias vide avant et après).
+- Restent : synchro d'alimentation HDMI-CEC à activer sur la console ; carte de l'Accueil (fin du fichier dashboard, compteur d'appareils coupés) pas mise à jour.
+
+Le temps joué sur la Switch 2 par un enfant se retire de son quota comme pour la Switch 1 : puces « Joué ailleurs » de sa page (voir `script.temps_ecran_retirer`).
 
 **Messages sur la TV** : `notify.lg_webos_tv_oled65c11lb` (toast) et `system.notifications/createToast` ne s'affichent **pas** quand l'entrée HDMI de l'Apple TV est à l'écran. Seule une alerte passe, via `webostv.command`, commande `system.notifications/createAlert` avec un bouton OK. Elle reste à l'écran jusqu'à ce qu'on appuie sur OK (télécommande LG).
 

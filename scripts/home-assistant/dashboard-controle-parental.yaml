@@ -2,9 +2,9 @@
 # Remplace la vue /lovelace/controle-parental du dashboard par défaut (ancienne version : historique git de ce fichier).
 # Vues (type sections, lisibles sur téléphone) :
 #   apercu   : demandes de temps en attente, mode sessions + quota du jour, Tout couper / Tout rétablir,
-#              une tuile par enfant (badge 🙋 demande ou 🔒 verrouillé, appui = page de l'enfant), Apple TV, Switch, pause familiale
+#              une tuile par enfant (badge 🙋 demande ou 🔒 verrouillé, appui = page de l'enfant), Apple TV, Switch 1 et 2, pause familiale
 #   cyril / tristan / elias : demande en attente, session et +5/+15/+30/+60/+autre (durée libre), « Joué ailleurs » (−15/−30/−60/−autre), verrouiller / Internet
-#   autres   : Apple TV et Switch (minuteurs réseau, pas de MDM)
+#   autres   : Apple TV, Switch 1 et Switch 2 (minuteurs réseau, pas de MDM)
 #   pauses   : pause familiale (durées, prolonger, terminer), appareils concernés, pauses automatiques
 #   semaine  : résumé hebdo (temps-ecran-stats.yaml) ; la notification du dimanche ouvre cette vue
 #   reglages : mode sessions, quotas par jour, arrêt sur inactivité (iPad + iPhones), durée « − autre »
@@ -312,7 +312,7 @@ views:
             confirmation:
               text: Couper Internet sur tous les appareils ?
             data:
-              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
+              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92,192.168.10.91,192.168.10.89
               bloquer: true
         - type: template
           icon: mdi:wifi
@@ -324,7 +324,7 @@ views:
             confirmation:
               text: Rétablir Internet sur tous les appareils ?
             data:
-              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92
+              ip: 192.168.10.93,192.168.10.99,192.168.10.97,192.168.10.96,192.168.10.92,192.168.10.91,192.168.10.89
               bloquer: false
       card_mod:
         style: 'ha-card { border-left: 4px solid rgb(120, 120, 120); background: rgba(120, 120, 120, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
@@ -408,10 +408,24 @@ views:
       multiline_secondary: true
     - type: custom:mushroom-template-card
       entity: switch.internet_switch
-      primary: Switch
+      primary: Switch 1
       secondary: '{% if is_state(''timer.temps_ecran_switch'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_switch'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_switch'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
       icon: mdi:nintendo-switch
       icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_switch'',''active'') else (''green'' if is_state(''switch.internet_switch'',''on'') else ''red'') }}'
+      tap_action:
+        action: navigate
+        navigation_path: /controle-parental/autres
+      hold_action:
+        action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+      multiline_secondary: true
+    - type: custom:mushroom-template-card
+      entity: switch.internet_switch_2
+      primary: Switch 2
+      secondary: '{% if is_state(''timer.temps_ecran_switch_2'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_switch_2'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_switch_2'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
+      icon: mdi:nintendo-switch
+      icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_switch_2'',''active'') else (''green'' if is_state(''switch.internet_switch_2'',''on'') else ''red'') }}'
       tap_action:
         action: navigate
         navigation_path: /controle-parental/autres
@@ -1503,14 +1517,14 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Switch
+      heading: Switch 1
       heading_style: title
       icon: mdi:nintendo-switch
     - type: custom:vertical-stack-in-card
       cards:
       - type: custom:mushroom-template-card
         entity: switch.internet_switch
-        primary: Switch
+        primary: Switch 1
         secondary: '{% if is_state(''timer.temps_ecran_switch'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_switch'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_switch'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
         icon: mdi:nintendo-switch
         icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_switch'',''active'') else (''green'' if is_state(''switch.internet_switch'',''on'') else ''red'') }}'
@@ -1558,7 +1572,70 @@ views:
           tap_action:
             action: toggle
             confirmation:
-              text: 'Couper / rétablir Internet : Switch ?'
+              text: 'Couper / rétablir Internet : Switch 1 ?'
+          hold_action:
+            action: more-info
+      card_mod:
+        style: 'ha-card { border-left: 4px solid rgb(96, 125, 139); background: rgba(96, 125, 139, 0.08); border-radius: 14px; box-shadow: none; padding: 4px 0; }'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Switch 2
+      heading_style: title
+      icon: mdi:nintendo-switch
+    - type: custom:vertical-stack-in-card
+      cards:
+      - type: custom:mushroom-template-card
+        entity: switch.internet_switch_2
+        primary: Switch 2
+        secondary: '{% if is_state(''timer.temps_ecran_switch_2'',''active'') %}⏱ jusqu''à {{ as_timestamp(state_attr(''timer.temps_ecran_switch_2'',''finishes_at'')) | timestamp_custom(''%H:%M'') }}{% elif is_state(''switch.internet_switch_2'',''on'') %}Internet OK{% else %}Internet coupé{% endif %}'
+        icon: mdi:nintendo-switch
+        icon_color: '{{ ''purple'' if is_state(''timer.temps_ecran_switch_2'',''active'') else (''green'' if is_state(''switch.internet_switch_2'',''on'') else ''red'') }}'
+        tap_action:
+          action: none
+        hold_action:
+          action: more-info
+        card_mod:
+          style: 'ha-card { box-shadow: none; background: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: center
+        chips:
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 30 min
+          tap_action:
+            action: perform-action
+            perform_action: script.minuteur_appareil
+            data:
+              minutes: 30
+              appareil: switch_2
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 1 h
+          tap_action:
+            action: perform-action
+            perform_action: script.minuteur_appareil
+            data:
+              minutes: 60
+              appareil: switch_2
+        - type: template
+          icon: mdi:timer-play-outline
+          content: 2 h
+          tap_action:
+            action: perform-action
+            perform_action: script.minuteur_appareil
+            data:
+              minutes: 120
+              appareil: switch_2
+        - type: template
+          entity: switch.internet_switch_2
+          icon: '{{ ''mdi:wifi'' if is_state(''switch.internet_switch_2'',''on'') else ''mdi:wifi-off'' }}'
+          icon_color: '{{ ''green'' if is_state(''switch.internet_switch_2'',''on'') else ''red'' }}'
+          content: '{{ ''Couper Internet'' if is_state(''switch.internet_switch_2'',''on'') else ''Rétablir Internet'' }}'
+          tap_action:
+            action: toggle
+            confirmation:
+              text: 'Couper / rétablir Internet : Switch 2 ?'
           hold_action:
             action: more-info
       card_mod:
@@ -1721,7 +1798,9 @@ views:
       - entity: input_boolean.pause_familiale_inclure_iphone_elias
         name: iPhone d'Elias
       - entity: input_boolean.pause_familiale_inclure_switch
-        name: Switch
+        name: Switch 1
+      - entity: input_boolean.pause_familiale_inclure_switch_2
+        name: Switch 2
       - entity: input_boolean.pause_familiale_inclure_apple_tv
         name: Apple TV
       card_mod:
@@ -1924,9 +2003,9 @@ views:
 # --- Carte de l'Accueil (dashboard par défaut, views[0]) : seule trace du contrôle parental sur l'Accueil ---
 # type: custom:mushroom-template-card
 # primary: Contrôle parental
-# secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}⏸ Pause familiale jusqu''à {{ as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) | timestamp_custom(''%H:%M'') }} · {% endif %}{% set c = (1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) %}{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 iPad verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') %}▶ Cyril en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 iPhone Tristan verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') %}▶ Tristan en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 iPhone Elias verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') %}▶ Elias en session · {% endif %}{{ ''Internet OK partout'' if c == 0 else (c ~ '' appareil(s) coupé(s)'') }}'
+# secondary: '{% if is_state(''input_boolean.pause_familiale'',''on'') %}⏸ Pause familiale jusqu''à {{ as_timestamp(states(''input_datetime.pause_familiale_fin''), 0) | timestamp_custom(''%H:%M'') }} · {% endif %}{% set c = (1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) + (1 if is_state(''switch.internet_switch_2'',''off'') else 0) %}{% if is_state(''switch.verrouillage_ipad_cyril'',''on'') %}🔒 iPad verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_ipad_cyril_session'',''on'') %}▶ Cyril en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_tristan'',''on'') %}🔒 iPhone Tristan verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_tristan_session'',''on'') %}▶ Tristan en session · {% endif %}{% if is_state(''switch.verrouillage_iphone_elias'',''on'') %}🔒 iPhone Elias verrouillé · {% endif %}{% if is_state(''input_boolean.temps_ecran_iphone_elias_session'',''on'') %}▶ Elias en session · {% endif %}{{ ''Internet OK partout'' if c == 0 else (c ~ '' appareil(s) coupé(s)'') }}'
 # icon: mdi:human-male-child
-# icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''red'' if ((1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0)) > 0 else ''purple'' }}'
+# icon_color: '{{ ''orange'' if is_state(''input_boolean.pause_familiale'',''on'') else ''red'' if ((1 if is_state(''switch.internet_apple_tv'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_elias'',''off'') else 0) + (1 if is_state(''switch.internet_iphone_tristan'',''off'') else 0) + (1 if is_state(''switch.internet_ipad_cyril'',''off'') else 0) + (1 if is_state(''switch.internet_switch'',''off'') else 0) + (1 if is_state(''switch.internet_switch_2'',''off'') else 0)) > 0 else ''purple'' }}'
 # tap_action:
 #   action: navigate
 #   navigation_path: /controle-parental/apercu
