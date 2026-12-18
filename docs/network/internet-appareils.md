@@ -87,6 +87,14 @@ La Switch 2 sert en câble (dock sur la TV) **et** en Wi-Fi (mode portable) : un
 5. **Dashboard** : recharger [dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml) (tuile Aperçu, section « Switch 2 » de la page TV et Switch, case dans la pause, IP dans « Tout couper »).
 6. **TV** : la Switch 2 est sur la TV LG C1 du salon (confirmé le 2026-12-18), comme la Switch 1 : ajouter `switch.internet_switch_2` comme déclencheur de `switch_coupure_tv` (coupure → TV éteinte 15 s plus tard), et activer la synchro d'alimentation HDMI-CEC sur la console.
 
+**Mise en place faite le 2026-12-18** (sauvegarde avant changement : `hass/backups/switch2-20261218/`) :
+- pfSense : réservations `.91` (câble) et `.89` (Wi-Fi) créées avec le compte API `claude`, puis apply DHCP. Les deux IP étaient libres : hors plage dynamique (`.200`–`.250`), aucune réservation, absentes de la table ARP, sans réponse au ping.
+- Anciens baux **non supprimés** : il faut `rtixhon` via `diagnostics/command_prompt` (le compte `claude` a 403 sur les baux), pas fait sans l'accord de Rudy. Tant que la console n'a pas renouvelé son bail (dock débranché puis rebranché, console redémarrée ou Wi-Fi coupé puis rallumé), elle garde `.205` (câble) / `.216` (Wi-Fi), et couper la Switch 2 n'a aucun effet réel.
+- HA : `switch.internet_switch_2` (helper template, config entry « Internet Switch 2 »), `timer.temps_ecran_switch_2`, `input_boolean.pause_familiale_inclure_switch_2` (dans `/config/configuration.yaml`, à off). Option « Switch 2 » ajoutée au sélecteur de `script.minuteur_appareil` : il construit `switch.internet_<appareil>` / `timer.temps_ecran_<appareil>`, il n'y a pas de table d'IP.
+- Switch 1 renommée sans toucher aux entity_id : nom d'entité « Internet Switch 1 » (le préfixe « Internet » est retiré dans la notification de `enfants_temps_ecoule`), timer « Temps écran Switch 1 », case « Pause : Switch 1 ». Automation `switch_coupure_tv` renommée « Switch 1 / 2 : Internet coupé → extinction TV LG ».
+- Test : couper puis rétablir `switch.internet_switch_2` → `.91` et `.89` entrent puis sortent de `INTERNET_BLOQUE` (alias vide avant et après).
+- Restent : synchro d'alimentation HDMI-CEC à activer sur la console ; carte de l'Accueil (fin du fichier dashboard, compteur d'appareils coupés) pas mise à jour.
+
 Le temps joué sur la Switch 2 par un enfant se retire de son quota comme pour la Switch 1 : puces « Joué ailleurs » de sa page (voir `script.temps_ecran_retirer`).
 
 **Messages sur la TV** : `notify.lg_webos_tv_oled65c11lb` (toast) et `system.notifications/createToast` ne s'affichent **pas** quand l'entrée HDMI de l'Apple TV est à l'écran. Seule une alerte passe, via `webostv.command`, commande `system.notifications/createAlert` avec un bouton OK. Elle reste à l'écran jusqu'à ce qu'on appuie sur OK (télécommande LG).
