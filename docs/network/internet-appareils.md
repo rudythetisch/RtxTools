@@ -85,7 +85,7 @@ La Switch 2 sert en câble (dock sur la TV) **et** en Wi-Fi (mode portable) : un
 3. **HA, scripts et automations (UI)** : vérifier que `script.minuteur_appareil` accepte `appareil: switch_2` (si l'IP est tirée d'une table, y ajouter `switch_2: "192.168.10.91,192.168.10.89"`), et ajouter `timer.temps_ecran_switch_2` / `switch.internet_switch_2` aux déclencheurs de `enfants_temps_ecoule` et `enfants_coupure_manuelle`.
 4. **Scripts `pause_familiale` et `pause_familiale_fin`** : recopier depuis [pause-familiale.yaml](../../scripts/home-assistant/pause-familiale.yaml) (entrée `switch_2` dans `internet_tous` / `internet`).
 5. **Dashboard** : recharger [dashboard-controle-parental.yaml](../../scripts/home-assistant/dashboard-controle-parental.yaml) (tuile Aperçu, section « Switch 2 » de la page TV et Switch, case dans la pause, IP dans « Tout couper »).
-6. **TV** : si la Switch 2 est sur la TV LG du salon, dupliquer `switch_coupure_tv` pour `switch.internet_switch_2` (et activer la synchro d'alimentation HDMI-CEC sur la console).
+6. **TV** : la Switch 2 est sur la TV LG C1 du salon (confirmé le 2026-12-18), comme la Switch 1 : ajouter `switch.internet_switch_2` comme déclencheur de `switch_coupure_tv` (coupure → TV éteinte 15 s plus tard), et activer la synchro d'alimentation HDMI-CEC sur la console.
 
 Le temps joué sur la Switch 2 par un enfant se retire de son quota comme pour la Switch 1 : puces « Joué ailleurs » de sa page (voir `script.temps_ecran_retirer`).
 
