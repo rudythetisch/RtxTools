@@ -46,7 +46,7 @@ Hors plan :
 - 166 des 174 progressions de lecture conservées ; les 8 autres portaient sur des copies de `_Quarantaine`, désormais exclue.
 - Komga v1.24.1. Médias en erreur : 61, comme avant.
 - Dossiers vidés : supprimés s'ils étaient vides ; ceux qui ne contenaient que des caches sont dans `_Quarantaine/regroupement-20261218-dossiers-vides`.
-- La corbeille Komga n'a pas été vidée (interface web : bibliothèque `BDZ` → Empty trash).
+- Corbeille Komga vidée ensuite (voir plus bas).
 - Favoris Panels vers d'anciens dossiers à recréer.
 
 ## Revenir en arrière
@@ -62,11 +62,11 @@ Sur TischNAS3, `/volume1/docker/_Configs/Komga/regroupement-20261218/` contient 
 
 Mettre tous les albums d'une série directement dans le dossier de la série : chaque sous-dossier redevient une série.
 
-## Reste à faire : Star Wars et Watchmen (non appliqué)
+## Star Wars et Watchmen (appliqué le 2026-12-18)
 
-[plan-starwars-watchmen.csv](plan-starwars-watchmen.csv), à blanc : 367 fichiers, aucune collision.
+[Plan](plan-starwars-watchmen.csv) et [journal](journal-starwars-watchmen.csv) : 367 fichiers, aucune collision.
 
-- Les deux packs deviennent `Star Wars (Comics)` et `Star Wars (Romans)`, avec l'ère en préfixe des fichiers.
-- Les 5 sous-dossiers de Watchmen rejoignent la série `Watchmen`.
-
-Les anciennes séries (347) sont encore dans la corbeille Komga et peuvent apparaître dans Panels.
+- `Star Wars (Comics)` (131 livres) et `Star Wars (Romans)` (228), l'ère en préfixe des fichiers ; `Watchmen` (14).
+- Après scan : **799 séries**, 7361 livres, corbeille vide, 166 progressions de lecture (les 8 de `_Quarantaine` sont parties avec la corbeille).
+- Retour arrière : annuler d'abord `journal-sw.csv` puis `journal.csv` ; la base d'avant cette étape est dans `db-backup-2/`.
+- `_Comics/Star Wars` (collection « Star Wars Comics Complete ») garde ses sous-séries : ce sont des titres distincts.
