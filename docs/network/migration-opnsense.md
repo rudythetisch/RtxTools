@@ -71,6 +71,7 @@ Relevé via l'API le 2026-10-13.
 ### DNS dynamique
 
 - `tischhome.duckdns.org`, mis à jour à chaque changement d'IP WAN. Utilisé comme adresse du serveur dans les configs des clients WireGuard.
+- Sur pfSense, seule l'entrée « Custom » est active ; l'entrée « DNS-O-Matic for duckdns » est désactivée (grisée) et n'est pas à reprendre.
 - OPNsense : plugin `os-ddclient`, service DuckDNS, token DuckDNS (aujourd'hui dans l'entrée « Custom » de pfSense : Services → Dynamic DNS).
 
 ### DHCP (LAN)
@@ -169,3 +170,29 @@ Câble du modem → NIPoGi (`enp1s0`, `vmbr0`), `qm start 115`, éteindre et ral
 
 - NIPoGi : passer le LAN (`vmbr1`) sur la carte intégrée `enp1s0`, libérée du WAN, et débrancher l'adaptateur USB. **Attention** : l'IP de gestion de Proxmox (`.2`) est sur `vmbr1`, donc garder un accès console ou écran pendant l'opération.
 - Plus tard, au besoin : VLAN enfants ou invités sur un port libre, plugin Tailscale.
+
+## Compléments (2026-12-18)
+
+Le Topton est commandé. Ajouts au plan, à faire pendant la préparation :
+
+- **Réservation DHCP** : imprimante Pantum BM2300AW, `192.168.10.249`, MAC `14:0a:02:58:a4:5f`, 35e réservation. La Samsung SCX-3400 est décommissionnée.
+- **Limiteurs FQ_CODEL** (bufferbloat constaté le 2026-11-01, upload réel ~15 Mb/s) : Pare-feu → Traffic Shaper, un pipe download et un pipe upload réglés à ~90 % du débit mesuré (upload ~14 Mb/s), une file FQ_CODEL par pipe, et deux règles de shaper (LAN → WAN sortant, WAN → LAN entrant). Retester ensuite avec un test de bufferbloat et Rocket League.
+- **UPnP / NAT** pour la Nintendo Switch (`.92`) : décider si on active `os-upnp` (non par défaut) ou une règle de NAT fixe.
+- **Wi-Fi invité des Deco** : le DHCP LAN distribue `192.168.10.1` et Dnsmasq relaie vers AdGuard (déjà dans l'inventaire ci-dessus). À tester dès la bascule, comme le réseau IoT des Deco (non testé).
+
+### Autres services à porter sur l'appliance
+
+| Service | Verdict | Pourquoi |
+|---|---|---|
+| WireGuard | Oui (déjà prévu) | Natif OPNsense |
+| DuckDNS | Oui (déjà prévu) | `os-ddclient` |
+| Client NUT (arrêt propre sur coupure) | Oui | Le boîtier sera sur l'onduleur : `os-nut` en mode client du serveur NUT existant, voir [[../drp/nipogi]] et les scripts `scripts/nut/` |
+| Exporter Prometheus | Oui | `os-node_exporter` : métriques du routeur dans Grafana (107) |
+| Tailscale | Optionnel | `os-tailscale`, voir [[../projets-futurs]] |
+| mDNS repeater | Plus tard | Seulement quand les VLAN arriveront |
+| AdGuard Home | Non pour l'instant | Reste dans son LXC (`.12`) : les stats par appareil et le DNS restent indépendants du routeur. À reconsidérer si on veut un DNS qui survive à un Proxmox éteint |
+| cloudflared | Non | Reste dans le LXC 109 : pas de plugin officiel, et il redémarre avec les sauvegardes Proxmox sans effet sur le routeur |
+| NPM, Home Assistant, Vaultwarden, etc. | Non | Gardés sur Proxmox ; le boîtier ne fait que le routage et les règles |
+| IDS/IPS (Suricata, Zenarmor) | Non | Peu utile derrière un tunnel Cloudflare sans port ouvert, et coûteux en CPU/RAM |
+
+Règle : le routeur ne porte que ce qui doit survivre à une panne de Proxmox. Tout le reste reste en LXC/VM.
